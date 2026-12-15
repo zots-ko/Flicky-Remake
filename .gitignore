@@ -30,6 +30,7 @@ $RECYCLE.BIN/
 CLAUDE.md
 CLAUDE.local.md
 ai-workflow/
+.claude/
 
 # --- Tiled: sesiones y copias de seguridad ---
 *.tiled-session
