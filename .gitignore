@@ -1,0 +1,55 @@
+# ==========================================================
+#  Flicky Remake - .gitignore
+# ==========================================================
+
+# --- Proyecto de prueba (solo referencia local) ---
+platformer -- 03-12-26 - EOC/
+
+# --- Sistema operativo ---
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+._*
+
+# --- Editores / IDEs (configuración personal) ---
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.code-workspace
+*.sublime-workspace
+*.swp
+*~
+
+# --- Claude Code (configuración local de cada miembro) ---
+.claude/settings.local.json
+
+# --- Tiled: sesiones y copias de seguridad ---
+*.tiled-session
+*.tmx.bak
+*.tsx.bak
+
+# --- Editores de arte: autoguardados / copias temporales ---
+*.aseprite~
+*.ase~
+*.psd~
+*.kra~
+*.kra-autosave.kra
+
+# --- Node / herramientas (por si se usan en el futuro) ---
+node_modules/
+npm-debug.log*
+yarn-error.log*
+*.log
+
+# --- Builds y archivos temporales ---
+dist/
+build/
+tmp/
+temp/
+
+# --- Variables de entorno / secretos ---
+.env
+.env.*
