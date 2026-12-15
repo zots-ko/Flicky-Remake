@@ -70,6 +70,7 @@ export const ASSET_KEYS =
 {
     UI_FONT: 'UIFont',
     HERO: 'hero',
+    SLIME: 'slime',
     SANDBOX_PLATFORM: 'sandboxPlatform'     //Textura generada en Sandbox, no se carga de disco
 };
 
@@ -78,7 +79,25 @@ export const ASSET_KEYS =
  */
 export const SPRITESHEETS =
 {
-    HERO: { FILE: 'hero.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 }
+    HERO: { FILE: 'hero.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
+    SLIME: { FILE: 'slime.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 }
+};
+
+/**
+ * Claves de las animaciones. Cada clave se registra una sola vez (comprobando anims.exists).
+ */
+export const ANIM_KEYS =
+{
+    SLIME_RUN: 'slimeRun'
+};
+
+/**
+ * Frames y velocidad de cada animación, indexados igual que ANIM_KEYS.
+ * REPEAT: -1 = bucle infinito.
+ */
+export const ANIMS =
+{
+    SLIME_RUN: { START: 0, END: 3, FRAME_RATE: 10, REPEAT: -1 }
 };
 
 export const FONTS =
@@ -126,9 +145,15 @@ export const SANDBOX =
     {
         RESTART: 'R',
         BACK: 'ESC',
-        SPAWN: ['ONE', 'TWO', 'THREE'],     //Índice 0..2 → hueco de creación 1..3
-        JUMP: 'SPACE'
-    }
+        SPAWN: ['ONE', 'TWO', 'THREE'],     //Índice 0..2 → hueco de creación 1..3 (ver SPAWN_SLOT)
+        JUMP: 'SPACE',
+        STUN: 'X',                          //Aturde a todos los enemigos
+        DAMAGE: 'D'                         //Quita vida a todos los enemigos
+    },
+    SPAWN_SLOT: { DUMMY_ENEMY: 0 },         //Qué crea cada hueco; los que no aparecen crean cajas de prueba
+    STUN_TEST_MS: 1000,
+    DAMAGE_TEST: 1,
+    ENEMY_SPAWN_OFFSET_X: 48                //Los enemigos aparecen a esta distancia horizontal del StubTarget
 };
 
 /**
@@ -142,9 +167,43 @@ export const STUB_TARGET =
 };
 
 /**
- * Enemigos. Se rellenan en S1 (BaseEnemy), S2 (Tiger) y S3 (Chirp).
+ * Dirección horizontal: multiplica la velocidad y decide el flipX.
  */
-export const ENEMY = {};
+export const DIRECTION =
+{
+    LEFT: -1,
+    RIGHT: 1
+};
+
+/**
+ * Estados de IA comunes a todos los enemigos (aiState de BaseEnemy).
+ * Las subclases pueden tener su propia FSM interna mientras estén en ACTIVE.
+ */
+export const ENEMY_STATE =
+{
+    ACTIVE: 'active',
+    STUNNED: 'stunned',
+    DEAD: 'dead'
+};
+
+/**
+ * Valores comunes a todos los enemigos (BaseEnemy).
+ */
+export const ENEMY =
+{
+    STUN_TINT: 0x6fa8ff,                //Tinte mientras está aturdido si no tiene anim 'stunned'
+    INITIAL_DIRECTION: DIRECTION.RIGHT
+};
+
+/**
+ * Enemigo mínimo de pruebas (solo Sandbox): patrulla y se gira al chocar.
+ */
+export const DUMMY_ENEMY =
+{
+    SPEED: 40,
+    HEALTH: 3,
+    BODY: { WIDTH: 16, HEIGHT: 14, OFFSET_X: 8, OFFSET_Y: 18 }
+};
 
 export const TIGER = {};
 

@@ -20,5 +20,17 @@ export const EVENTS =
      *
      * Estado del contrato: pendiente de confirmar con Joel (SCRUM-5). Ver DEV_LOG.
      */
-    PLAYER_HIT: 'player:hit'
+    PLAYER_HIT: 'player:hit',
+
+    /**
+     * Un enemigo ha muerto. Lo emite el propio enemigo (BaseEnemy.die) una sola vez,
+     * justo antes de destruirse, así que en el listener todavía tiene `x` e `y`.
+     * Emisor: `scene.events` de la escena del enemigo.
+     * OJO: quitad el listener en `this.events.once(Phaser.Scenes.Events.SHUTDOWN, ...)`.
+     * payload: (enemy: BaseEnemy)
+     *
+     * Ejemplo de emisión:
+     *   this.scene.events.emit(EVENTS.ENEMY_DIED, this);
+     */
+    ENEMY_DIED: 'enemy:died'
 };
