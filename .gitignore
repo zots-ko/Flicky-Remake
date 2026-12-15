@@ -26,6 +26,11 @@ $RECYCLE.BIN/
 # --- Claude Code (configuración local de cada miembro) ---
 .claude/settings.local.json
 
+# --- Flujo de trabajo con Claude (local de cada miembro) ---
+CLAUDE.md
+CLAUDE.local.md
+ai-workflow/
+
 # --- Tiled: sesiones y copias de seguridad ---
 *.tiled-session
 *.tmx.bak
