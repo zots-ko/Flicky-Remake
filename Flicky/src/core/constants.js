@@ -145,11 +145,12 @@ export const SANDBOX =
     {
         RESTART: 'R',
         BACK: 'ESC',
-        SPAWN: ['ONE', 'TWO', 'THREE'],     //Índice 0..2 → hueco de creación 1..3
+        SPAWN: ['ONE', 'TWO', 'THREE'],     //Índice 0..2 → hueco de creación 1..3 (ver SPAWN_SLOT)
         JUMP: 'SPACE',
         STUN: 'X',                          //Aturde a todos los enemigos
         DAMAGE: 'D'                         //Quita vida a todos los enemigos
     },
+    SPAWN_SLOT: { DUMMY_ENEMY: 0 },         //Qué crea cada hueco; los que no aparecen crean cajas de prueba
     STUN_TEST_MS: 1000,
     DAMAGE_TEST: 1,
     ENEMY_SPAWN_OFFSET_X: 48                //Los enemigos aparecen a esta distancia horizontal del StubTarget

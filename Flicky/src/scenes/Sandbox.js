@@ -165,7 +165,7 @@ export class Sandbox extends Phaser.Scene
      */
     spawnEntity(_slot)
     {
-        if (_slot === 0)
+        if (_slot === SANDBOX.SPAWN_SLOT.DUMMY_ENEMY)
         {
             this.spawnDummyEnemy();
             return;
@@ -188,7 +188,7 @@ export class Sandbox extends Phaser.Scene
     }
 
     /**
-     * Aturde a todos los hostiles que cumplen Stunnable.
+     * Aturde a todos los hostiles que cumplen Stunnable (`types/contracts.js`).
      * @param {number} _ms - Duración del aturdimiento.
      */
     stunAll(_ms)
@@ -199,7 +199,7 @@ export class Sandbox extends Phaser.Scene
     }
 
     /**
-     * Daña a todos los hostiles que cumplen Damageable. Se copia la lista
+     * Daña a todos los hostiles que cumplen Damageable (`types/contracts.js`). Se copia la lista
      * porque los que mueren se destruyen y salen del grupo mientras se recorre.
      * @param {number} _amount - Daño a aplicar.
      */

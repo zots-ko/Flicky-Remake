@@ -30,24 +30,7 @@ import { EVENTS } from '../../core/events.js';
  * @property {EnemyBody} [body] - Tamaño y desplazamiento del body. Si no hay, se usa el del frame.
  */
 
-/**
- * Contrato *Target*: cualquier Arcade Sprite. Los enemigos solo leen `x`, `y` y `body`.
- * @typedef {Phaser.Physics.Arcade.Sprite} Target
- */
-
-/**
- * @interface Stunnable
- * Algo que se puede aturdir durante un tiempo.
- * @function stun
- * @param {number} ms
- */
-
-/**
- * @interface Damageable
- * Algo que puede recibir daño.
- * @function takeDamage
- * @param {number} amount
- */
+/** @typedef {import('../../types/contracts.js').Target} Target */
 
 /**
  * Clase base de todos los enemigos. Resuelve lo común: física, estado de IA,
@@ -57,8 +40,7 @@ import { EVENTS } from '../../core/events.js';
  * No crea colliders ni busca dependencias en la escena: la escena registra
  * colisiones y solapes, y el objetivo se inyecta con `setTarget()`.
  *
- * @implements {Stunnable}
- * @implements {Damageable}
+ * Cumple los contratos Stunnable, Damageable y Harmful (`types/contracts.js`).
  */
 export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
 {
