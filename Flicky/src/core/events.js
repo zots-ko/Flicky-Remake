@@ -2,18 +2,23 @@
  * Tabla centralizada de nombres de eventos del juego.
  * Evita "strings mágicos" repartidos por el código.
  *
- * Documentad cada evento con su payload y un ejemplo de emisión, p. ej.:
- *
- *   /**
- *   * Se emite cuando el jugador está creado y listo para usarse en la escena.
- *   * payload: (player: Player)
- *   *
- *   * Ejemplo de emisión:
- *   *   this.game.events.emit(EVENTS.PLAYER_READY, this.player);
- *   *\/
- *   PLAYER_READY: 'player:ready',
+ * Documentad cada evento con su payload, el emisor por el que viaja y un ejemplo de emisión.
  */
 
 export const EVENTS =
 {
+    /**
+     * Un enemigo ha tocado al jugador. Lo emite la escena (o nivel) al detectar el solape
+     * enemigo↔jugador; la escena no aplica el daño: el Player escucha y decide qué pasa.
+     * Emisor: `scene.events` de la escena donde están jugador y enemigos.
+     * OJO: los listeners de `scene.events` sobreviven a `scene.restart()`; quitadlos en
+     * `this.events.once(Phaser.Scenes.Events.SHUTDOWN, ...)`.
+     * payload: (enemy: Phaser.Physics.Arcade.Sprite, player: Phaser.Physics.Arcade.Sprite)
+     *
+     * Ejemplo de emisión:
+     *   this.events.emit(EVENTS.PLAYER_HIT, enemy, player);
+     *
+     * Estado del contrato: pendiente de confirmar con Joel (SCRUM-5). Ver DEV_LOG.
+     */
+    PLAYER_HIT: 'player:hit'
 };
