@@ -1,6 +1,7 @@
-import { ASSET_KEYS, ASSET_PATHS, FONTS, SANDBOX, SCENE_KEYS, SPRITESHEETS } from '../core/constants.js';
+import { ANIM_KEYS, ANIMS, ASSET_KEYS, ASSET_PATHS, FONTS, SANDBOX, SCENE_KEYS, SPRITESHEETS } from '../core/constants.js';
 import { EVENTS } from '../core/events.js';
 import { StubTarget } from '../entities/StubTarget.js';
+import { DummyEnemy } from '../entities/enemies/DummyEnemy.js';
 
 /**
  * Escena de pruebas para mecánicas aisladas (solo depuración).
@@ -11,7 +12,7 @@ import { StubTarget } from '../entities/StubTarget.js';
  * colisiones y solapes y emite EVENTS.PLAYER_HIT, como hará cualquier nivel.
  *
  * Teclas: flechas/SPACE mueven al StubTarget, 1/2/3 crean entidades,
- * R reinicia y ESC vuelve al menú.
+ * X aturde y D daña a todos los enemigos, R reinicia y ESC vuelve al menú.
  */
 export class Sandbox extends Phaser.Scene
 {
@@ -25,6 +26,8 @@ export class Sandbox extends Phaser.Scene
         this.load.setPath(ASSET_PATHS.SPRITESHEETS);
         this.load.spritesheet(ASSET_KEYS.HERO, SPRITESHEETS.HERO.FILE,
             {frameWidth: SPRITESHEETS.HERO.FRAME_WIDTH, frameHeight: SPRITESHEETS.HERO.FRAME_HEIGHT});
+        this.load.spritesheet(ASSET_KEYS.SLIME, SPRITESHEETS.SLIME.FILE,
+            {frameWidth: SPRITESHEETS.SLIME.FRAME_WIDTH, frameHeight: SPRITESHEETS.SLIME.FRAME_HEIGHT});
 
         this.load.setPath(ASSET_PATHS.FONTS);
         this.load.bitmapFont(ASSET_KEYS.UI_FONT, FONTS.UI.PNG, FONTS.UI.FNT);
@@ -33,7 +36,9 @@ export class Sandbox extends Phaser.Scene
     create()
     {
         this.cameras.main.setBackgroundColor(SANDBOX.BACKGROUND_COLOR);
+        this.enemiesDefeated = 0;
 
+        this.registerAnimations();
         this.createPlatforms();
         this.createStubTarget();
         this.hazards = this.physics.add.group({collideWorldBounds: true});
@@ -41,6 +46,25 @@ export class Sandbox extends Phaser.Scene
         this.registerCollisions();
         this.registerDebugKeys();
         this.createHelpText();
+    }
+
+    /**
+     * Registra las animaciones de los enemigos. El AnimationManager es global,
+     * así que cada clave se crea una sola vez aunque la escena se reinicie.
+     */
+    registerAnimations()
+    {
+        if (!this.anims.exists(ANIM_KEYS.SLIME_RUN))
+        {
+            this.anims.create(
+            {
+                key: ANIM_KEYS.SLIME_RUN,
+                frames: this.anims.generateFrameNumbers(ASSET_KEYS.SLIME,
+                    {start: ANIMS.SLIME_RUN.START, end: ANIMS.SLIME_RUN.END}),
+                frameRate: ANIMS.SLIME_RUN.FRAME_RATE,
+                repeat: ANIMS.SLIME_RUN.REPEAT
+            });
+        }
     }
 
     /**
@@ -82,24 +106,40 @@ export class Sandbox extends Phaser.Scene
 
     /**
      * Registra colisiones con las plataformas y el solape hostil → PLAYER_HIT.
+     * Un enemigo que no es dañino en ese momento (isHarmful() false, p. ej. aturdido) no emite PLAYER_HIT.
      */
     registerCollisions()
     {
         this.physics.add.collider(this.stubTarget, this.platforms);
         this.physics.add.collider(this.hazards, this.platforms);
-        this.physics.add.overlap(this.hazards, this.stubTarget, (_a, _b) =>
-        {
-            const hazard = _a === this.stubTarget ? _b : _a;
-            this.events.emit(EVENTS.PLAYER_HIT, hazard, this.stubTarget);
-        });
+        this.physics.add.overlap(this.hazards, this.stubTarget,
+            (_a, _b) =>
+            {
+                this.events.emit(EVENTS.PLAYER_HIT, this.getHazard(_a, _b), this.stubTarget);
+            },
+            (_a, _b) => this.getHazard(_a, _b).isHarmful?.() ?? true
+        );
 
         //Mientras no exista el Player real, la reacción al golpe es solo visual
         this.events.on(EVENTS.PLAYER_HIT, this.onPlayerHit, this);
+        this.events.on(EVENTS.ENEMY_DIED, this.onEnemyDied, this);
         //Los listeners de this.events sobreviven a scene.restart(): se quitan al apagar la escena
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         {
             this.events.off(EVENTS.PLAYER_HIT, this.onPlayerHit, this);
+            this.events.off(EVENTS.ENEMY_DIED, this.onEnemyDied, this);
         });
+    }
+
+    /**
+     * Devuelve, de los dos objetos de un solape hazards↔StubTarget, el que es hostil.
+     * @param {Phaser.GameObjects.GameObject} _a
+     * @param {Phaser.GameObjects.GameObject} _b
+     * @returns {Phaser.GameObjects.GameObject}
+     */
+    getHazard(_a, _b)
+    {
+        return _a === this.stubTarget ? _b : _a;
     }
 
     /**
@@ -114,14 +154,67 @@ export class Sandbox extends Phaser.Scene
         {
             keyboard.on('keydown-' + _keyName, () => this.spawnEntity(_slot));
         });
+        keyboard.on('keydown-' + SANDBOX.KEYS.STUN, () => this.stunAll(SANDBOX.STUN_TEST_MS));
+        keyboard.on('keydown-' + SANDBOX.KEYS.DAMAGE, () => this.damageAll(SANDBOX.DAMAGE_TEST));
     }
 
     /**
-     * Crea la entidad asociada a un hueco (0..2). Hasta que existan BaseEnemy (S1),
-     * Tiger (S2) y Chirp (S3), cada hueco crea una caja hostil de prueba de un color.
+     * Crea la entidad asociada a un hueco (0..2). El hueco 1 crea un DummyEnemy;
+     * hasta que existan Tiger (S2) y Chirp (S3), los huecos 2 y 3 crean cajas hostiles de prueba.
      * @param {number} _slot - Índice del hueco de creación.
      */
     spawnEntity(_slot)
+    {
+        if (_slot === 0)
+        {
+            this.spawnDummyEnemy();
+            return;
+        }
+        this.spawnProbe(_slot);
+    }
+
+    /**
+     * Crea un DummyEnemy junto al StubTarget, lo mete en `hazards` y le inyecta el objetivo.
+     */
+    spawnDummyEnemy()
+    {
+        const enemy = new DummyEnemy(
+            this,
+            this.stubTarget.x + SANDBOX.ENEMY_SPAWN_OFFSET_X,
+            this.stubTarget.y - SANDBOX.PROBE_DROP_OFFSET_Y
+        );
+        this.hazards.add(enemy);
+        enemy.setTarget(this.stubTarget);
+    }
+
+    /**
+     * Aturde a todos los hostiles que cumplen Stunnable.
+     * @param {number} _ms - Duración del aturdimiento.
+     */
+    stunAll(_ms)
+    {
+        this.hazards.getChildren()
+            .filter((_child) => typeof _child.stun === 'function')
+            .forEach((_enemy) => _enemy.stun(_ms));
+    }
+
+    /**
+     * Daña a todos los hostiles que cumplen Damageable. Se copia la lista
+     * porque los que mueren se destruyen y salen del grupo mientras se recorre.
+     * @param {number} _amount - Daño a aplicar.
+     */
+    damageAll(_amount)
+    {
+        this.hazards.getChildren()
+            .filter((_child) => typeof _child.takeDamage === 'function')
+            .forEach((_enemy) => _enemy.takeDamage(_amount));
+    }
+
+    /**
+     * Crea una caja hostil de prueba del color del hueco.
+     * @param {number} _slot - Índice del hueco de creación.
+     */
+    spawnProbe(_slot)
     {
         const probe = this.add.rectangle(
             this.stubTarget.x,
@@ -144,14 +237,33 @@ export class Sandbox extends Phaser.Scene
         this.time.delayedCall(SANDBOX.HIT_TINT_MS, () => _player.clearTint());
     }
 
+    /**
+     * Cuenta los enemigos muertos (para comprobar que ENEMY_DIED llega una sola vez).
+     * @param {import('../entities/enemies/BaseEnemy.js').BaseEnemy} _enemy - Enemigo que ha muerto.
+     */
+    onEnemyDied(_enemy)
+    {
+        this.enemiesDefeated++;
+        this.updateHelpText();
+    }
+
     createHelpText()
     {
-        this.add.bitmapText(
+        this.helpText = this.add.bitmapText(
             SANDBOX.HELP_TEXT_MARGIN,
             SANDBOX.HELP_TEXT_MARGIN,
             ASSET_KEYS.UI_FONT,
-            'SANDBOX  1/2/3 spawn  R reset  ESC menu',
+            '',
             SANDBOX.HELP_TEXT_SIZE
+        );
+        this.updateHelpText();
+    }
+
+    updateHelpText()
+    {
+        this.helpText.setText(
+            'SANDBOX  1/2/3 spawn  R reset  ESC menu\n'
+            + 'X stun  D damage  KO: ' + this.enemiesDefeated
         );
     }
 }
