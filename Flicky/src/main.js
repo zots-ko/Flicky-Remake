@@ -9,6 +9,7 @@ import { TitleScreen } from './scenes/TitleScreen.js';
 import { Level1 } from './scenes/Level1.js';
 import { InstructionsScreen } from './scenes/InstructionsScreen.js';
 import { Sandbox } from './scenes/Sandbox.js';
+import { WinScreen } from './scenes/WinScreen.js';
 
 //La escena de pruebas solo se registra en modo depuración
 const debugScenes = DEBUG.SANDBOX ? [Sandbox] : [];
@@ -19,6 +20,7 @@ const game = new Phaser.Game(
             TitleScreen,
             Level1,
             InstructionsScreen,
+            WinScreen,
             ...debugScenes
         ]
     })
