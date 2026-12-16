@@ -13,7 +13,7 @@ export const GAME_SIZE =
 export const PHYSICS =
 {
     TYPE: 'arcade',
-    GRAVITY: 1000,
+    GRAVITY: 450,
     DEBUG: true     //Poner a false para builds de entrega
 };
 
@@ -209,6 +209,13 @@ export const TIGER = {};
 
 export const CHIRP = {};
 
+export const PLAYER = 
+{
+    ACCELERATION: 300,
+    MAX_SPEED: 125,
+    DECELERATION: .05, // 0-1
+    JUMP_FORCE: 335, //en flicky se salta 4 veces el tamaño del player, habra que ajustarlo a medida 
+};
 
 //UI CONSTS ANDREA PQ NO ME ACLARO NEN
 export const TITLE_SCREEN = 
