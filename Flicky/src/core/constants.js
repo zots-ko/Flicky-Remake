@@ -208,3 +208,11 @@ export const DUMMY_ENEMY =
 export const TIGER = {};
 
 export const CHIRP = {};
+
+
+//UI CONSTS ANDREA PQ NO ME ACLARO NEN
+export const TITLE_SCREEN = 
+{
+    BG_COLOR: '#000000',
+    KEY_START: 'SPACE'
+}
