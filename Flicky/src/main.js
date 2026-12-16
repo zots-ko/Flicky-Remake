@@ -7,6 +7,7 @@ import { DEBUG } from './core/constants.js';
 //Importamos las escenas
 import { TitleScreen } from './scenes/TitleScreen.js';
 import { Level1 } from './scenes/Level1.js';
+import { InstructionsScreen } from './scenes/InstructionsScreen.js';
 import { Sandbox } from './scenes/Sandbox.js';
 
 //La escena de pruebas solo se registra en modo depuración
@@ -17,6 +18,7 @@ const game = new Phaser.Game(
         scenes:[
             TitleScreen,
             Level1,
+            InstructionsScreen,
             ...debugScenes
         ]
     })

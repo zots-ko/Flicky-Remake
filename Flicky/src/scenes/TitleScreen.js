@@ -77,8 +77,7 @@ export class TitleScreen extends Phaser.Scene
 
     addCastMember(x, y, key, name)
     {
-        this.sprite = this.add.sprite(x, y, key)
-        .anims.play('idle_' + key);
+        this.add.sprite(x, y, key); //.anims.play('idle_' + key);
 
         this.add.bitmapText
         (
@@ -134,7 +133,7 @@ export class TitleScreen extends Phaser.Scene
     {
         if(this.cursores.space.isDown)
         {
-            this.scene.start('Level1');
+            this.scene.start('InstructionsScreen');
         }
     }
 }
