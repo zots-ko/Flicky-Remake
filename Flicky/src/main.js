@@ -5,7 +5,7 @@
 import { buildConfig } from './core/config.js';
 import { DEBUG } from './core/constants.js';
 //Importamos las escenas
-import { Menu } from './scenes/Menu.js';
+import { TitleScreen } from './scenes/TitleScreen.js';
 import { Level1 } from './scenes/Level1.js';
 import { Sandbox } from './scenes/Sandbox.js';
 
@@ -15,7 +15,7 @@ const debugScenes = DEBUG.SANDBOX ? [Sandbox] : [];
 const game = new Phaser.Game(
     buildConfig({
         scenes:[
-            Menu,
+            TitleScreen,
             Level1,
             ...debugScenes
         ]
