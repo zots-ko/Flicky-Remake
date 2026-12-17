@@ -1,20 +1,29 @@
 import { ANIM_KEYS, ANIMS, ASSET_KEYS, ASSET_PATHS, ENEMY_STATE, FONTS, SANDBOX, SCENE_KEYS, SPRITESHEETS } from '../core/constants.js';
 import { EVENTS } from '../core/events.js';
 import { StubTarget } from '../entities/StubTarget.js';
+import { Player } from '../entities/player.js';
+import { Chirp } from '../entities/Chirp.js';
+import { FollowChain } from '../entities/FollowChain.js';
 import { DummyEnemy } from '../entities/enemies/DummyEnemy.js';
 import { Tiger } from '../entities/enemies/Tiger.js';
+import { AiDebugOverlay } from '../ui/AiDebugOverlay.js';
+
+/**
+ * @typedef {object} SandboxData
+ * @property {boolean} [useRealPlayer] - true para usar el Player real (SCRUM-5) en lugar del StubTarget.
+ */
 
 /**
  * Escena de pruebas para mecánicas aisladas (solo depuración).
  * Solo se registra si DEBUG.SANDBOX es true.
  *
- * Contiene suelo y plataformas estáticas, un StubTarget que hace de Player
- * y un grupo `hazards` donde van las entidades hostiles. La escena registra
- * colisiones y solapes, inyecta objetivo y terreno a los enemigos y emite
- * EVENTS.PLAYER_HIT, como hará cualquier nivel.
+ * Contiene suelo y plataformas estáticas, un objetivo (StubTarget o el Player real), un grupo `hazards`
+ * con los enemigos, un grupo `chirps`, su fila (FollowChain) y una zona de salida. La escena registra
+ * colisiones y solapes, inyecta dependencias y emite EVENTS.PLAYER_HIT, como hará cualquier nivel.
  *
- * Teclas: flechas/SPACE mueven al StubTarget, 1 crea un DummyEnemy, 2 un Tiger, 3 una caja de prueba,
- * X aturde y D daña a todos los enemigos, I muestra el estado de IA, R reinicia y ESC vuelve al menú.
+ * Teclas: flechas/SPACE mueven al objetivo, 1 crea un DummyEnemy, 2 un Tiger, 3 un Chirp,
+ * X aturde y D daña a todos los enemigos, I muestra el estado de IA, P alterna StubTarget/Player,
+ * R reinicia y ESC vuelve al menú.
  */
 export class Sandbox extends Phaser.Scene
 {
@@ -23,15 +32,29 @@ export class Sandbox extends Phaser.Scene
         super({key: SCENE_KEYS.SANDBOX});
     }
 
+    /**
+     * @param {SandboxData} _data - Datos de `scene.restart()`.
+     */
+    init(_data)
+    {
+        this.useRealPlayer = _data.useRealPlayer === true;
+    }
+
     preload()
     {
         this.load.setPath(ASSET_PATHS.SPRITESHEETS);
-        this.load.spritesheet(ASSET_KEYS.HERO, SPRITESHEETS.HERO.FILE,
-            {frameWidth: SPRITESHEETS.HERO.FRAME_WIDTH, frameHeight: SPRITESHEETS.HERO.FRAME_HEIGHT});
-        this.load.spritesheet(ASSET_KEYS.SLIME, SPRITESHEETS.SLIME.FILE,
-            {frameWidth: SPRITESHEETS.SLIME.FRAME_WIDTH, frameHeight: SPRITESHEETS.SLIME.FRAME_HEIGHT});
-        this.load.spritesheet(ASSET_KEYS.TIGER, SPRITESHEETS.TIGER.FILE,
-            {frameWidth: SPRITESHEETS.TIGER.FRAME_WIDTH, frameHeight: SPRITESHEETS.TIGER.FRAME_HEIGHT});
+        const sheets =
+        [
+            { key: ASSET_KEYS.HERO, sheet: SPRITESHEETS.HERO },
+            { key: ASSET_KEYS.SLIME, sheet: SPRITESHEETS.SLIME },
+            { key: ASSET_KEYS.TIGER, sheet: SPRITESHEETS.TIGER },
+            { key: ASSET_KEYS.CHIRP, sheet: SPRITESHEETS.CHIRP },
+            { key: ASSET_KEYS.EXIT, sheet: SPRITESHEETS.EXIT }
+        ];
+        sheets.forEach(({ key, sheet }) =>
+        {
+            this.load.spritesheet(key, sheet.FILE, {frameWidth: sheet.FRAME_WIDTH, frameHeight: sheet.FRAME_HEIGHT});
+        });
 
         this.load.setPath(ASSET_PATHS.FONTS);
         this.load.bitmapFont(ASSET_KEYS.UI_FONT, FONTS.UI.PNG, FONTS.UI.FNT);
@@ -41,24 +64,37 @@ export class Sandbox extends Phaser.Scene
     {
         this.cameras.main.setBackgroundColor(SANDBOX.BACKGROUND_COLOR);
         this.enemiesDefeated = 0;
-        this.aiDebugVisible = true;
-        /** @type {Map<Phaser.GameObjects.GameObject, Phaser.GameObjects.BitmapText>} */
-        this.aiDebugLabels = new Map();
+        this.chirpsDelivered = 0;
+        this.chirpSpawnIndex = 0;
 
         this.registerAnimations();
         this.createPlatforms();
         this.createTerrainQuery();
-        this.createStubTarget();
+        this.createExitZone();
+        this.createTarget();
         this.hazards = this.physics.add.group({collideWorldBounds: true});
+        this.chirps = this.physics.add.group({collideWorldBounds: true});
+        this.chain = new FollowChain(this.target, this.events);
+        this.aiDebug = new AiDebugOverlay(this,
+            {font: ASSET_KEYS.UI_FONT, size: SANDBOX.AI_DEBUG_TEXT_SIZE, offsetY: SANDBOX.AI_DEBUG_OFFSET_Y},
+            //Enemigos: su modo interno (p. ej. patrol/chase) si están ACTIVE; si no, y en los Chirps, su aiState
+            (_entity) => _entity.aiState === ENEMY_STATE.ACTIVE && _entity.mode ? _entity.mode : _entity.aiState);
 
-        this.registerCollisions();
-        this.registerDebugKeys();
         this.createHelpText();
+        this.registerCollisions();
+        this.registerChirpOverlaps();
+        this.registerEvents();
+        this.registerDebugKeys();
     }
 
-    update()
+    /**
+     * @param {number} _time - Tiempo total en ms.
+     * @param {number} _delta - Tiempo desde el frame anterior en ms.
+     */
+    update(_time, _delta)
     {
-        this.updateAiDebugLabels();
+        this.chain.update(_delta);
+        this.aiDebug.update([...this.hazards.getChildren(), ...this.chirps.getChildren()]);
     }
 
     /**
@@ -89,7 +125,7 @@ export class Sandbox extends Phaser.Scene
 
     /**
      * Crea la consulta del terreno (contrato TerrainQuery) que se inyecta a los enemigos.
-     * En Sandbox el terreno son las plataformas, los únicos cuerpos estáticos de la escena.
+     * En Sandbox el terreno son las plataformas: se filtran porque la zona de salida también tiene body estático.
      */
     createTerrainQuery()
     {
@@ -97,7 +133,8 @@ export class Sandbox extends Phaser.Scene
         /** @type {import('../types/contracts.js').TerrainQuery} */
         this.terrain =
         {
-            isSolidAt: (_x, _y) => this.physics.overlapRect(_x, _y, size, size, false, true).length > 0
+            isSolidAt: (_x, _y) => this.physics.overlapRect(_x, _y, size, size, false, true)
+                .some((_body) => this.platforms.contains(_body.gameObject))
         };
     }
 
@@ -126,16 +163,34 @@ export class Sandbox extends Phaser.Scene
     }
 
     /**
-     * Crea el StubTarget e inyecta sus teclas.
+     * Crea la zona de salida de los Chirps: una Zone con body estático y el arte de la puerta encima.
+     * En un nivel real saldrá de una capa de objetos de Tiled.
      */
-    createStubTarget()
+    createExitZone()
     {
+        const rect = SANDBOX.EXIT_ZONE;
+        this.add.image(rect.x + rect.w / 2, rect.y + rect.h, ASSET_KEYS.EXIT, SPRITESHEETS.EXIT.FRAME).setOrigin(0.5, 1);
+        this.exitZone = this.add.zone(rect.x, rect.y, rect.w, rect.h).setOrigin(0);
+        this.physics.add.existing(this.exitZone, true);
+    }
+
+    /**
+     * Crea el objetivo: el Player real (SCRUM-5) si `useRealPlayer`, o el StubTarget con sus teclas inyectadas.
+     */
+    createTarget()
+    {
+        if (this.useRealPlayer)
+        {
+            this.target = new Player(this, SANDBOX.TARGET_SPAWN.x, SANDBOX.TARGET_SPAWN.y, ASSET_KEYS.HERO);
+            this.target.setCollideWorldBounds(true);
+            return;
+        }
         const controls =
         {
             cursors: this.input.keyboard.createCursorKeys(),
             jump: this.input.keyboard.addKey(SANDBOX.KEYS.JUMP)
         };
-        this.stubTarget = new StubTarget(this, SANDBOX.STUB_SPAWN.x, SANDBOX.STUB_SPAWN.y, controls);
+        this.target = new StubTarget(this, SANDBOX.TARGET_SPAWN.x, SANDBOX.TARGET_SPAWN.y, controls);
     }
 
     /**
@@ -144,76 +199,97 @@ export class Sandbox extends Phaser.Scene
      */
     registerCollisions()
     {
-        this.physics.add.collider(this.stubTarget, this.platforms);
+        this.physics.add.collider(this.target, this.platforms);
         this.physics.add.collider(this.hazards, this.platforms);
-        this.physics.add.overlap(this.hazards, this.stubTarget,
+        this.physics.add.overlap(this.hazards, this.target,
             (_a, _b) =>
             {
-                this.events.emit(EVENTS.PLAYER_HIT, this.getHazard(_a, _b), this.stubTarget);
+                this.events.emit(EVENTS.PLAYER_HIT, this.otherThan(_a, _b, this.target), this.target);
             },
-            (_a, _b) => this.getHazard(_a, _b).isHarmful?.() ?? true
+            (_a, _b) => this.isHarmful(this.otherThan(_a, _b, this.target))
         );
+    }
 
-        //Mientras no exista el Player real, la reacción al golpe es solo visual
-        this.events.on(EVENTS.PLAYER_HIT, this.onPlayerHit, this);
-        this.events.on(EVENTS.ENEMY_DIED, this.onEnemyDied, this);
-        //Los listeners de this.events sobreviven a scene.restart(): se quitan al apagar la escena
+    /**
+     * Conecta los Chirps con el terreno, el objetivo, los enemigos y la salida (DEV_LOG #028):
+     * - Chirps ↔ plataformas, solo si `collidesWithTerrain()` (en la fila la atraviesan).
+     * - Objetivo ↔ Chirp que `canJoin()` → se une a la fila.
+     * - Enemigo dañino ↔ Chirp de la fila → se dispersa desde ese Chirp hasta el final.
+     * - Objetivo ↔ salida con la fila no vacía → se entrega la fila.
+     */
+    registerChirpOverlaps()
+    {
+        this.physics.add.collider(this.chirps, this.platforms, null,
+            (_a, _b) => this.pickChirp(_a, _b).collidesWithTerrain());
+
+        this.physics.add.overlap(this.target, this.chirps,
+            (_a, _b) => this.chain.add(this.pickChirp(_a, _b)),
+            (_a, _b) => this.pickChirp(_a, _b).canJoin());
+
+        this.physics.add.overlap(this.hazards, this.chirps,
+            (_a, _b) =>
+            {
+                const chirp = this.pickChirp(_a, _b);
+                this.chain.scatterFrom(this.chain.indexOf(chirp), this.otherThan(_a, _b, chirp).x);
+            },
+            (_a, _b) =>
+            {
+                const chirp = this.pickChirp(_a, _b);
+                return this.chain.indexOf(chirp) >= 0 && this.isHarmful(this.otherThan(_a, _b, chirp));
+            });
+
+        this.physics.add.overlap(this.target, this.exitZone,
+            () => this.chain.deliverAll(),
+            () => this.chain.count > 0);
+    }
+
+    /**
+     * Escucha los eventos que usa la escena y los quita al apagarla:
+     * los listeners de this.events sobreviven a scene.restart() (DEV_LOG #014).
+     */
+    registerEvents()
+    {
+        const listeners =
+        [
+            [EVENTS.PLAYER_HIT, this.onPlayerHit],
+            [EVENTS.ENEMY_DIED, this.onEnemyDied],
+            [EVENTS.CHIRP_JOINED, this.updateHelpText],
+            [EVENTS.CHIRPS_SCATTERED, this.updateHelpText],
+            [EVENTS.CHIRPS_DELIVERED, this.onChirpsDelivered]
+        ];
+        listeners.forEach(([_event, _handler]) => this.events.on(_event, _handler, this));
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         {
-            this.events.off(EVENTS.PLAYER_HIT, this.onPlayerHit, this);
-            this.events.off(EVENTS.ENEMY_DIED, this.onEnemyDied, this);
+            listeners.forEach(([_event, _handler]) => this.events.off(_event, _handler, this));
         });
     }
 
     /**
-     * Devuelve, de los dos objetos de un solape hazards↔StubTarget, el que es hostil.
-     * @param {Phaser.GameObjects.GameObject} _a
-     * @param {Phaser.GameObjects.GameObject} _b
-     * @returns {Phaser.GameObjects.GameObject}
-     */
-    getHazard(_a, _b)
-    {
-        return _a === this.stubTarget ? _b : _a;
-    }
-
-    /**
-     * Teclas de depuración: R reinicia, ESC vuelve al menú, 1/2/3 crean entidades.
+     * Teclas de depuración: R reinicia, P reinicia alternando el objetivo, ESC vuelve al menú, 1/2/3 crean entidades.
      */
     registerDebugKeys()
     {
         const keyboard = this.input.keyboard;
-        keyboard.once('keydown-' + SANDBOX.KEYS.RESTART, () => this.scene.restart());
+        keyboard.once('keydown-' + SANDBOX.KEYS.RESTART,
+            () => this.scene.restart({useRealPlayer: this.useRealPlayer}));
+        keyboard.once('keydown-' + SANDBOX.KEYS.SWAP_TARGET,
+            () => this.scene.restart({useRealPlayer: !this.useRealPlayer}));
         keyboard.once('keydown-' + SANDBOX.KEYS.BACK, () => this.scene.start(SCENE_KEYS.MENU));
+
+        const spawners = new Map(
+        [
+            [SANDBOX.SPAWN_SLOT.DUMMY_ENEMY, () => this.addEnemy(new DummyEnemy(this, this.enemySpawnX(), this.enemySpawnY()))],
+            [SANDBOX.SPAWN_SLOT.TIGER, () => this.addEnemy(new Tiger(this, this.enemySpawnX(), this.enemySpawnY()))],
+            [SANDBOX.SPAWN_SLOT.CHIRP, () => this.spawnChirp()]
+        ]);
         SANDBOX.KEYS.SPAWN.forEach((_keyName, _slot) =>
         {
-            keyboard.on('keydown-' + _keyName, () => this.spawnEntity(_slot));
+            keyboard.on('keydown-' + _keyName, () => spawners.get(_slot)?.());
         });
+
         keyboard.on('keydown-' + SANDBOX.KEYS.STUN, () => this.stunAll(SANDBOX.STUN_TEST_MS));
         keyboard.on('keydown-' + SANDBOX.KEYS.DAMAGE, () => this.damageAll(SANDBOX.DAMAGE_TEST));
-        keyboard.on('keydown-' + SANDBOX.KEYS.AI_DEBUG, () =>
-        {
-            this.aiDebugVisible = !this.aiDebugVisible;
-        });
-    }
-
-    /**
-     * Crea la entidad asociada a un hueco (0..2). El hueco 1 crea un DummyEnemy y el 2 un Tiger;
-     * hasta que exista Chirp (S3), el hueco 3 crea una caja hostil de prueba.
-     * @param {number} _slot - Índice del hueco de creación.
-     */
-    spawnEntity(_slot)
-    {
-        if (_slot === SANDBOX.SPAWN_SLOT.DUMMY_ENEMY)
-        {
-            this.addEnemy(new DummyEnemy(this, this.enemySpawnX(), this.enemySpawnY()));
-            return;
-        }
-        if (_slot === SANDBOX.SPAWN_SLOT.TIGER)
-        {
-            this.addEnemy(new Tiger(this, this.enemySpawnX(), this.enemySpawnY()));
-            return;
-        }
-        this.spawnProbe(_slot);
+        keyboard.on('keydown-' + SANDBOX.KEYS.AI_DEBUG, () => this.aiDebug.toggle());
     }
 
     /**
@@ -223,51 +299,61 @@ export class Sandbox extends Phaser.Scene
     addEnemy(_enemy)
     {
         this.hazards.add(_enemy);
-        _enemy.setTarget(this.stubTarget).setTerrain(this.terrain);
-    }
-
-    /** @returns {number} X de aparición de los enemigos: junto al StubTarget. */
-    enemySpawnX()
-    {
-        return this.stubTarget.x + SANDBOX.ENEMY_SPAWN_OFFSET_X;
-    }
-
-    /** @returns {number} Y de aparición de los enemigos: sobre el StubTarget. */
-    enemySpawnY()
-    {
-        return this.stubTarget.y - SANDBOX.PROBE_DROP_OFFSET_Y;
+        _enemy.setTarget(this.target).setTerrain(this.terrain);
     }
 
     /**
-     * Pinta sobre cada enemigo su estado de IA: el modo interno si lo tiene y está ACTIVE
-     * (p. ej. patrol/chase del Tiger), o su aiState si no. Borra las etiquetas de los enemigos destruidos.
+     * Crea un Chirp en el siguiente punto de SANDBOX.CHIRP_SPAWNS (por turnos).
      */
-    updateAiDebugLabels()
+    spawnChirp()
     {
-        this.aiDebugLabels.forEach((_label, _enemy) =>
-        {
-            if (!_enemy.active)
-            {
-                _label.destroy();
-                this.aiDebugLabels.delete(_enemy);
-            }
-        });
+        const point = SANDBOX.CHIRP_SPAWNS[this.chirpSpawnIndex];
+        this.chirpSpawnIndex = (this.chirpSpawnIndex + 1) % SANDBOX.CHIRP_SPAWNS.length;
+        this.chirps.add(new Chirp(this, point.x, point.y));
+    }
 
-        this.hazards.getChildren()
-            .filter((_child) => typeof _child.aiState === 'string')
-            .forEach((_enemy) =>
-            {
-                let label = this.aiDebugLabels.get(_enemy);
-                if (!label)
-                {
-                    label = this.add.bitmapText(0, 0, ASSET_KEYS.UI_FONT, '', SANDBOX.AI_DEBUG_TEXT_SIZE).setOrigin(0.5);
-                    this.aiDebugLabels.set(_enemy, label);
-                }
-                const text = _enemy.aiState === ENEMY_STATE.ACTIVE && _enemy.mode ? _enemy.mode : _enemy.aiState;
-                label.setVisible(this.aiDebugVisible)
-                    .setPosition(_enemy.x, _enemy.y - SANDBOX.AI_DEBUG_OFFSET_Y)
-                    .setText(text);
-            });
+    /** @returns {number} X de aparición de los enemigos: junto al objetivo. */
+    enemySpawnX()
+    {
+        return this.target.x + SANDBOX.ENEMY_SPAWN_OFFSET_X;
+    }
+
+    /** @returns {number} Y de aparición de los enemigos: sobre el objetivo. */
+    enemySpawnY()
+    {
+        return this.target.y - SANDBOX.ENEMY_SPAWN_OFFSET_Y;
+    }
+
+    /**
+     * De los dos objetos de un solape, devuelve el que no es `_known`.
+     * Phaser puede pasar los objetos en cualquier orden según sean sprites o grupos.
+     * @param {Phaser.GameObjects.GameObject} _a
+     * @param {Phaser.GameObjects.GameObject} _b
+     * @param {Phaser.GameObjects.GameObject} _known
+     * @returns {Phaser.GameObjects.GameObject}
+     */
+    otherThan(_a, _b, _known)
+    {
+        return _a === _known ? _b : _a;
+    }
+
+    /**
+     * @param {Phaser.GameObjects.GameObject} _a
+     * @param {Phaser.GameObjects.GameObject} _b
+     * @returns {Chirp} El Chirp de los dos objetos de un solape.
+     */
+    pickChirp(_a, _b)
+    {
+        return _a instanceof Chirp ? _a : _b;
+    }
+
+    /**
+     * @param {Phaser.GameObjects.GameObject} _hazard
+     * @returns {boolean} true si hace daño ahora (contrato Harmful); lo que no lo cumple, siempre.
+     */
+    isHarmful(_hazard)
+    {
+        return _hazard.isHarmful?.() ?? true;
     }
 
     /**
@@ -294,28 +380,13 @@ export class Sandbox extends Phaser.Scene
     }
 
     /**
-     * Crea una caja hostil de prueba del color del hueco.
-     * @param {number} _slot - Índice del hueco de creación.
-     */
-    spawnProbe(_slot)
-    {
-        const probe = this.add.rectangle(
-            this.stubTarget.x,
-            this.stubTarget.y - SANDBOX.PROBE_DROP_OFFSET_Y,
-            SANDBOX.PROBE_SIZE,
-            SANDBOX.PROBE_SIZE,
-            SANDBOX.PROBE_COLORS[_slot]
-        );
-        this.hazards.add(probe);
-    }
-
-    /**
-     * Reacción visual provisional del StubTarget al recibir PLAYER_HIT.
+     * Reacción al golpe: tinte provisional en el objetivo y, como se decidió en DEV_LOG #028, se dispersa toda la fila.
      * @param {Phaser.GameObjects.GameObject} _enemy - Entidad que ha tocado al objetivo.
-     * @param {StubTarget} _player - Objetivo tocado.
+     * @param {Phaser.Physics.Arcade.Sprite} _player - Objetivo tocado.
      */
     onPlayerHit(_enemy, _player)
     {
+        this.chain.scatterFrom(0, _enemy.x);
         _player.setTint(SANDBOX.HIT_TINT);
         this.time.delayedCall(SANDBOX.HIT_TINT_MS, () => _player.clearTint());
     }
@@ -327,6 +398,16 @@ export class Sandbox extends Phaser.Scene
     onEnemyDied(_enemy)
     {
         this.enemiesDefeated++;
+        this.updateHelpText();
+    }
+
+    /**
+     * Suma los Chirps entregados (para comprobar el número que llega en CHIRPS_DELIVERED).
+     * @param {number} _count - Chirps entregados.
+     */
+    onChirpsDelivered(_count)
+    {
+        this.chirpsDelivered += _count;
         this.updateHelpText();
     }
 
@@ -345,8 +426,12 @@ export class Sandbox extends Phaser.Scene
     updateHelpText()
     {
         this.helpText.setText(
-            'SANDBOX 1 dummy 2 tiger 3 box R reset\n'
-            + 'X stun D dmg I ai ESC menu KO: ' + this.enemiesDefeated
+            'SANDBOX 1 dummy 2 tiger 3 chirp R reset\n'
+            + 'X stun D dmg I ai P swap ESC menu\n'
+            + (this.useRealPlayer ? 'PLAYER' : 'STUB')
+            + '  KO ' + this.enemiesDefeated
+            + '  LINE ' + this.chain.count
+            + '  SAVED ' + this.chirpsDelivered
         );
     }
 }

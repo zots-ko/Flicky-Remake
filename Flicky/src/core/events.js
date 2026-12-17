@@ -32,5 +32,38 @@ export const EVENTS =
      * Ejemplo de emisión:
      *   this.scene.events.emit(EVENTS.ENEMY_DIED, this);
      */
-    ENEMY_DIED: 'enemy:died'
+    ENEMY_DIED: 'enemy:died',
+
+    /**
+     * Un Chirp se ha unido al final de la fila. Lo emite FollowChain.add.
+     * Emisor: `scene.events` (inyectado en FollowChain).
+     * OJO: quitad el listener en `this.events.once(Phaser.Scenes.Events.SHUTDOWN, ...)`.
+     * payload: (chirp: Chirp, count: number) — count es el tamaño de la fila después de unirse.
+     *
+     * Ejemplo de emisión:
+     *   this.emitter.emit(EVENTS.CHIRP_JOINED, chirp, this.count);
+     */
+    CHIRP_JOINED: 'chirp:joined',
+
+    /**
+     * Uno o más Chirps han salido de la fila (un enemigo la ha tocado o el jugador ha recibido un golpe).
+     * Lo emite FollowChain.scatterFrom, solo si se ha dispersado al menos uno.
+     * Emisor: `scene.events` (inyectado en FollowChain).
+     * payload: (n: number, remaining: number) — dispersados y los que siguen en la fila.
+     *
+     * Ejemplo de emisión:
+     *   this.emitter.emit(EVENTS.CHIRPS_SCATTERED, scattered.length, this.count);
+     */
+    CHIRPS_SCATTERED: 'chirps:scattered',
+
+    /**
+     * El líder ha entregado la fila en la zona de salida. Lo emite FollowChain.deliverAll,
+     * solo si había al menos un Chirp (no se repite aunque el solape dure varios frames).
+     * Emisor: `scene.events` (inyectado en FollowChain).
+     * payload: (n: number) — Chirps entregados.
+     *
+     * Ejemplo de emisión:
+     *   this.emitter.emit(EVENTS.CHIRPS_DELIVERED, delivered.length);
+     */
+    CHIRPS_DELIVERED: 'chirps:delivered'
 };

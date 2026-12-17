@@ -72,6 +72,8 @@ export const ASSET_KEYS =
     HERO: 'hero',
     SLIME: 'slime',
     TIGER: 'tiger',
+    CHIRP: 'chirp',
+    EXIT: 'exit',
     SANDBOX_PLATFORM: 'sandboxPlatform'     //Textura generada en Sandbox, no se carga de disco
 };
 
@@ -82,7 +84,9 @@ export const SPRITESHEETS =
 {
     HERO: { FILE: 'hero.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
     SLIME: { FILE: 'slime.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
-    TIGER: { FILE: 'jumper.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 }    //Arte provisional
+    TIGER: { FILE: 'jumper.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },   //Arte provisional
+    CHIRP: { FILE: 'enemigos-objetos.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32, FRAME: 3 },  //Arte provisional: el bichito azul
+    EXIT: { FILE: 'entry.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 40, FRAME: 0 }               //Arte provisional de la zona de salida
 };
 
 /**
@@ -137,10 +141,16 @@ export const SANDBOX =
         { x: 208, y: 160, w: 88,  h: 8 },
         { x: 112, y: 112, w: 96,  h: 8 }
     ],
-    STUB_SPAWN: { x: 160, y: 180 },
-    PROBE_SIZE: 12,                 //Caja de prueba que crean las teclas 1/2/3 hasta que existan enemigos
-    PROBE_COLORS: [0xff004d, 0xffa300, 0x00e436],
-    PROBE_DROP_OFFSET_Y: 40,        //Las cajas aparecen sobre el StubTarget, a esta distancia
+    TARGET_SPAWN: { x: 160, y: 180 },          //Donde aparece el objetivo (StubTarget o Player)
+    EXIT_ZONE: { x: 8, y: 168, w: 24, h: 40 },  //Zona de salida de los Chirps, sobre el suelo a la izquierda
+    CHIRP_SPAWNS:                   //La tecla 3 crea los Chirps en estos puntos, por turnos
+    [
+        { x: 68,  y: 145 },         //Plataforma izquierda
+        { x: 252, y: 145 },         //Plataforma derecha
+        { x: 160, y: 97 },          //Plataforma central
+        { x: 96,  y: 193 },         //Suelo
+        { x: 240, y: 193 }          //Suelo
+    ],
     HIT_TINT: 0xff0000,
     HIT_TINT_MS: 150,
     HELP_TEXT_SIZE: 8,
@@ -153,15 +163,17 @@ export const SANDBOX =
         JUMP: 'SPACE',
         STUN: 'X',                          //Aturde a todos los enemigos
         DAMAGE: 'D',                        //Quita vida a todos los enemigos
-        AI_DEBUG: 'I'                       //Muestra u oculta el modo de IA sobre cada enemigo
+        AI_DEBUG: 'I',                      //Muestra u oculta el estado de IA sobre cada entidad
+        SWAP_TARGET: 'P'                    //Reinicia alternando entre StubTarget y el Player real
     },
-    SPAWN_SLOT: { DUMMY_ENEMY: 0, TIGER: 1 },   //Qué crea cada hueco; los que no aparecen crean cajas de prueba
+    SPAWN_SLOT: { DUMMY_ENEMY: 0, TIGER: 1, CHIRP: 2 },   //Qué crea cada hueco
     AI_DEBUG_TEXT_SIZE: 8,
     AI_DEBUG_OFFSET_Y: 20,                  //Distancia del texto de depuración sobre el centro del enemigo
     TERRAIN_PROBE_SIZE: 1,                  //Lado del rectángulo con el que el TerrainQuery consulta un punto
     STUN_TEST_MS: 1000,
     DAMAGE_TEST: 1,
-    ENEMY_SPAWN_OFFSET_X: 48                //Los enemigos aparecen a esta distancia horizontal del StubTarget
+    ENEMY_SPAWN_OFFSET_X: 48,               //Los enemigos aparecen a esta distancia horizontal del objetivo...
+    ENEMY_SPAWN_OFFSET_Y: 40                //...y a esta por encima
 };
 
 /**
@@ -252,7 +264,38 @@ export const TIGER =
     BODY: { WIDTH: 16, HEIGHT: 22, OFFSET_X: 8, OFFSET_Y: 10 }
 };
 
-export const CHIRP = {};
+/**
+ * Estados de IA de un Chirp (aiState de Chirp). No son enemigos: no comparten ENEMY_STATE (DEV_LOG #028).
+ */
+export const CHIRP_STATE =
+{
+    IDLE: 'idle',               //Espera dando saltitos; se puede recoger
+    FOLLOWING: 'following',     //En la fila, detrás del líder
+    SCATTERED: 'scattered',     //Despedido; vuelve a IDLE al tocar el suelo
+    DELIVERED: 'delivered'      //Entregado en la salida; se destruye
+};
+
+/**
+ * Chirps y su fila (Chirp y FollowChain, DEV_LOG #028).
+ * Distancias en px, velocidades en px/s, tiempos en ms.
+ * El historial de la estela no es una constante: se calcula como MAX_FOLLOWERS · SPACING_STEPS + 1.
+ */
+export const CHIRP =
+{
+    TRAIL_STEP: 2,              //La estela guarda un punto cada vez que el líder recorre esta distancia
+    SPACING_STEPS: 8,           //Puntos de estela entre dos chirps de la fila (8 · 2 = 16 px)
+    MAX_FOLLOWERS: 8,
+    CATCH_UP_SPEED: 220,        //Velocidad máxima hacia su sitio en la fila (mayor que la del Player)
+    GATHER_SPEED: 90,           //Con el líder quieto, la fila avanza por la estela a esta velocidad hasta apilarse sobre él
+    STILL_SPEED: 5,             //Por debajo de esta velocidad el líder se considera quieto
+    SCATTER_SPEED_X: 80,
+    SCATTER_SPEED_Y: 200,
+    SCATTER_SPREAD: 0.3,        //Variación aleatoria (±30 %) de la velocidad de dispersión
+    IDLE_HOP_MS: 900,           //Tiempo en el suelo entre dos saltitos...
+    IDLE_HOP_JITTER_MS: 300,    //...más un extra aleatorio de hasta esto, para que no salten a la vez
+    IDLE_HOP_FORCE: 120,        //≈16 px de altura
+    BODY: { WIDTH: 10, HEIGHT: 14, OFFSET_X: 10, OFFSET_Y: 10 }
+};
 
 export const PLAYER = 
 {
