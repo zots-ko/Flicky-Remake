@@ -39,4 +39,16 @@
  * @property {(x: number, y: number) => boolean} isSolidAt - true si el punto (en coordenadas de mundo) es sólido.
  */
 
+/**
+ * Algo que puede ir en una fila detrás de un líder (FollowChain). Chirp lo cumple.
+ * La fila solo usa estos miembros, así que no depende de la clase concreta.
+ * @typedef {object} Follower
+ * @property {boolean} active - false si se ha destruido; la fila lo descarta.
+ * @property {() => boolean} canJoin - true si se puede unir ahora.
+ * @property {() => void} follow - Pasa a seguir a la fila.
+ * @property {(x: number, feetY: number, delta: number) => void} moveTowards - Avanza hacia un punto de la estela (centro y pies).
+ * @property {(awayFromX: number) => void} scatter - Sale de la fila despedido en dirección contraria a esa x.
+ * @property {() => void} deliver - Se entrega en la salida.
+ */
+
 export {};

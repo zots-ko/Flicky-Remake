@@ -3,12 +3,13 @@ import { EVENTS } from '../core/events.js';
 import { LeaderTrail } from './LeaderTrail.js';
 
 /** @typedef {import('../types/contracts.js').Target} Target */
-/** @typedef {import('./Chirp.js').Chirp} Chirp */
+/** @typedef {import('../types/contracts.js').Follower} Follower */
 
 /**
  * Fila de Chirps detrás de un líder (DEV_LOG #028 y #030). Su única responsabilidad es la fila:
  * quién está, en qué orden, a qué punto de la estela va cada uno y los eventos de la fila.
- * Guardar el camino del líder es cosa de LeaderTrail.
+ * Guardar el camino del líder es cosa de LeaderTrail. Los miembros solo tienen que cumplir el contrato
+ * Follower (`types/contracts.js`), que cumple Chirp.
  *
  * El seguidor i (desde 0) va al punto de la estela (i + 1) · CHIRP.SPACING_STEPS puntos atrás.
  * Con el líder en movimiento, eso deja CHIRP.SPACING_STEPS · CHIRP.TRAIL_STEP px entre chirps;
@@ -25,7 +26,7 @@ export class FollowChain
     /** @type {Phaser.Events.EventEmitter} */
     #emitter;
 
-    /** @type {Chirp[]} */
+    /** @type {Follower[]} */
     #followers = [];
 
     /** Camino del líder: los puntos que necesita el último seguidor posible, más el actual. */
@@ -70,7 +71,7 @@ export class FollowChain
 
     /**
      * Pone un Chirp al final de la fila.
-     * @param {Chirp} _chirp - Chirp que se une.
+     * @param {Follower} _chirp - Chirp que se une.
      * @returns {boolean} false si la fila está llena o el Chirp no se puede unir (no está en IDLE).
      * @fires EVENTS.CHIRP_JOINED payload: (chirp: Chirp, count: number)
      */
@@ -87,7 +88,7 @@ export class FollowChain
     }
 
     /**
-     * @param {Chirp} _chirp
+     * @param {Follower} _chirp
      * @returns {number} Posición del Chirp en la fila (0 = el primero tras el líder) o −1 si no está.
      */
     indexOf(_chirp)

@@ -9,6 +9,7 @@ import { ASSET_KEYS, CHIRP, CHIRP_STATE, DIRECTION, SPRITESHEETS } from '../core
  * - DELIVERED: entregado en la salida; se destruye.
  *
  * No crea colliders: la escena los registra y usa `canJoin()` y `collidesWithTerrain()` como processCallback.
+ * Cumple el contrato Follower (`types/contracts.js`) que usa FollowChain.
  */
 export class Chirp extends Phaser.Physics.Arcade.Sprite
 {
@@ -20,6 +21,10 @@ export class Chirp extends Phaser.Physics.Arcade.Sprite
 
     /** Tiempo en el suelo hasta el próximo saltito. */
     #hopDelay = 0;
+
+    /** Distancia del origen del sprite al centro horizontal y a los pies del body (la estela guarda esos puntos). */
+    #bodyCenterOffsetX = 0;
+    #feetOffsetY = 0;
 
     /**
      * @param {Phaser.Scene} _scene - Escena a la que se añade.
@@ -35,9 +40,8 @@ export class Chirp extends Phaser.Physics.Arcade.Sprite
         this.body.setSize(CHIRP.BODY.WIDTH, CHIRP.BODY.HEIGHT);
         this.body.setOffset(CHIRP.BODY.OFFSET_X, CHIRP.BODY.OFFSET_Y);
 
-        //Distancia del origen del sprite al centro horizontal y a los pies del body (la estela guarda esos puntos)
-        this.bodyCenterOffsetX = CHIRP.BODY.OFFSET_X + CHIRP.BODY.WIDTH / 2 - this.displayWidth * this.originX;
-        this.feetOffsetY = CHIRP.BODY.OFFSET_Y + CHIRP.BODY.HEIGHT - this.displayHeight * this.originY;
+        this.#bodyCenterOffsetX = CHIRP.BODY.OFFSET_X + CHIRP.BODY.WIDTH / 2 - this.displayWidth * this.originX;
+        this.#feetOffsetY = CHIRP.BODY.OFFSET_Y + CHIRP.BODY.HEIGHT - this.displayHeight * this.originY;
 
         this.#scheduleHop();
         //Empieza a mitad de espera, al azar, para que los Chirps no salten sincronizados
@@ -89,8 +93,8 @@ export class Chirp extends Phaser.Physics.Arcade.Sprite
      */
     moveTowards(_x, _feetY, _delta)
     {
-        const dx = (_x - this.bodyCenterOffsetX) - this.x;
-        const dy = (_feetY - this.feetOffsetY) - this.y;
+        const dx = (_x - this.#bodyCenterOffsetX) - this.x;
+        const dy = (_feetY - this.#feetOffsetY) - this.y;
         const distance = Math.hypot(dx, dy);
         const maxStep = CHIRP.CATCH_UP_SPEED * _delta / 1000;
         const ratio = distance > maxStep ? maxStep / distance : 1;
