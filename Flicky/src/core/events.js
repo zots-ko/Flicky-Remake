@@ -7,6 +7,7 @@
 
 export const EVENTS =
 {
+    PLAYER_READY: 'player:ready',
     /**
      * Un enemigo ha tocado al jugador. Lo emite la escena (o nivel) al detectar el solape
      * enemigo↔jugador; la escena no aplica el daño: el Player escucha y decide qué pasa.

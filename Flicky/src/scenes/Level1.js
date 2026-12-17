@@ -1,4 +1,5 @@
 import { Player } from '../entities/player.js';
+import { Throwable } from '../entities/throwable.js';
 
 /**
  * Escena provisional del primer nivel. Aquí se irán montando el mapa,
@@ -25,6 +26,8 @@ export class Level1 extends Phaser.Scene
         this.load.setPath("assets/protoArt/sprites/spritesheets/");
         this.load.spritesheet('hero', "hero.png",
         {frameWidth: 32, frameHeight: 32});
+        this.load.spritesheet('gem', "gem.png",
+        {frameWidth: 32, frameHeight: 32});
     }
 
     create()
@@ -32,6 +35,7 @@ export class Level1 extends Phaser.Scene
         this.cameras.main.setBackgroundColor('#000');
 
         this.player = new Player(this, 100, 100, 'hero');
+        this.throwable = new Throwable(this, 200, 100, 'gem');
 
         // Place the floor 20px above the bottom of the game canvas
         const floorY = this.scale.height - 20;
@@ -42,5 +46,7 @@ export class Level1 extends Phaser.Scene
 
         // Add collider
         this.physics.add.collider(this.player, this.tempGround)
+        this.physics.add.collider(this.throwable, this.tempGround)
+        this.physics.add.collider(this.throwable, this.player, this.player.pickUpThrowable)
     }
 }
