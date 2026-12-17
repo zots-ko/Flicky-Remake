@@ -287,7 +287,7 @@ export const CHIRP =
     MAX_FOLLOWERS: 8,
     CATCH_UP_SPEED: 220,        //Velocidad máxima hacia su sitio en la fila (mayor que la del Player)
     GATHER_SPEED: 90,           //Con el líder quieto, la fila avanza por la estela a esta velocidad hasta apilarse sobre él
-    STILL_SPEED: 5,             //Por debajo de esta velocidad el líder se considera quieto
+    STILL_SPEED: 20,            //Por debajo de esta velocidad el líder se considera quieto (el Player frena con inercia: DEV_LOG #031)
     SCATTER_SPEED_X: 80,
     SCATTER_SPEED_Y: 200,
     SCATTER_SPREAD: 0.3,        //Variación aleatoria (±30 %) de la velocidad de dispersión
