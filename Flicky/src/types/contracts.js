@@ -31,4 +31,12 @@
  * @property {() => boolean} isHarmful
  */
 
+/**
+ * Consulta del terreno sólido del nivel. La escena la crea y la inyecta con `setTerrain()`,
+ * así la entidad no necesita saber si el nivel usa cuerpos estáticos o un tilemap.
+ * Sandbox la implementa con `physics.overlapRect`; un nivel con tilemap, con `layer.getTileAtWorldXY(x, y)?.collides`.
+ * @typedef {object} TerrainQuery
+ * @property {(x: number, y: number) => boolean} isSolidAt - true si el punto (en coordenadas de mundo) es sólido.
+ */
+
 export {};
