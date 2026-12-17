@@ -214,7 +214,7 @@ export const PLAYER =
     ACCELERATION: 300,
     MAX_SPEED: 125,
     DECELERATION: .05, // 0-1
-    JUMP_FORCE: 335, //en flicky se salta 4 veces el tamaño del player, habra que ajustarlo a medida 
+    JUMP_FORCE: 300, //en flicky se salta 4 veces el tamaño del player, habra que ajustarlo a medida 
 };
 
 //UI CONSTS ANDREA PQ NO ME ACLARO NEN

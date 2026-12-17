@@ -1,4 +1,5 @@
 import { PLAYER } from '../core/constants.js';
+import { THROWABLE_STATE } from './throwable.js';
 
 export class Player extends Phaser.Physics.Arcade.Sprite
 {
@@ -12,7 +13,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite
         { //instanciar el objeto
             super(_scene,_posX,_posY,_texture);
             // Añadir a la escena y habilitar físicas
-            this.scene.add.existing(this);
+            this.scene.add.existing(this).setScale(0.75);
             this.scene.physics.world.enable(this);
     
             //Cargamos las animaciones
@@ -24,6 +25,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite
             //Control de Input
             this.cursors = this.scene.input.keyboard.createCursorKeys();
     
+            this.throwableRef = null;
+
             //Definimos las colisiones
             this.setColliders();
 
@@ -100,9 +103,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite
                 // this.anims.stop().setFrame(0);
             }
              
-            if (Phaser.Input.Keyboard.JustDown(this.cursors.space) && this.body.onFloor())
+            if (Phaser.Input.Keyboard.JustDown(this.cursors.space))
             {
-                this.body.setVelocityY(-PLAYER.JUMP_FORCE); // e.g., -500 (negative = up)
+                if (this.body.onFloor())
+                {
+                    this.body.setVelocityY(-PLAYER.JUMP_FORCE); // e.g., -500 (negative = up)
+                }
+
+                if (this.throwableRef != null) 
+                {
+                    this.throwableRef.throwItem();
+                }
             }
                 
             if(!this.body.onFloor())
@@ -115,8 +126,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite
             {
                 this.body.setVelocityY(150);
             }
+    }
 
-            console.log(this.body.velocity.y);
-                         
+    pickUpThrowable(_throwable, _hero)
+    {
+        if (_hero.body.touching && _hero.throwableRef == null)
+        {
+            _hero.throwableRef = _throwable;
+            _hero.throwableRef.body.enable = false;
+            _hero.throwableRef.playerRef = _hero;
+            _hero.throwableRef.throwableState = THROWABLE_STATE.PICKED_UP;
+        }
     }
 }

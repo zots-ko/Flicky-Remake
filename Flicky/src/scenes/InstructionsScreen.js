@@ -33,7 +33,7 @@ export class InstructionsScreen extends Phaser.Scene
         this.cameras.main.fadeOut(500, 0, 0, 0);
         this.cameras.main.once('camerafadeoutcomplete', () =>
         {
-            this.scene.start('Sandbox');
+            this.scene.start('Level1');
         });
     }
 
