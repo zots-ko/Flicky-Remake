@@ -71,6 +71,7 @@ export const ASSET_KEYS =
     UI_FONT: 'UIFont',
     HERO: 'hero',
     SLIME: 'slime',
+    TIGER: 'tiger',
     SANDBOX_PLATFORM: 'sandboxPlatform'     //Textura generada en Sandbox, no se carga de disco
 };
 
@@ -80,7 +81,8 @@ export const ASSET_KEYS =
 export const SPRITESHEETS =
 {
     HERO: { FILE: 'hero.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
-    SLIME: { FILE: 'slime.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 }
+    SLIME: { FILE: 'slime.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
+    TIGER: { FILE: 'jumper.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 }    //Arte provisional
 };
 
 /**
@@ -88,7 +90,8 @@ export const SPRITESHEETS =
  */
 export const ANIM_KEYS =
 {
-    SLIME_RUN: 'slimeRun'
+    SLIME_RUN: 'slimeRun',
+    TIGER_RUN: 'tigerRun'
 };
 
 /**
@@ -97,7 +100,8 @@ export const ANIM_KEYS =
  */
 export const ANIMS =
 {
-    SLIME_RUN: { START: 0, END: 3, FRAME_RATE: 10, REPEAT: -1 }
+    SLIME_RUN: { START: 0, END: 3, FRAME_RATE: 10, REPEAT: -1 },
+    TIGER_RUN: { START: 0, END: 3, FRAME_RATE: 8, REPEAT: -1 }
 };
 
 export const FONTS =
@@ -148,9 +152,13 @@ export const SANDBOX =
         SPAWN: ['ONE', 'TWO', 'THREE'],     //Índice 0..2 → hueco de creación 1..3 (ver SPAWN_SLOT)
         JUMP: 'SPACE',
         STUN: 'X',                          //Aturde a todos los enemigos
-        DAMAGE: 'D'                         //Quita vida a todos los enemigos
+        DAMAGE: 'D',                        //Quita vida a todos los enemigos
+        AI_DEBUG: 'I'                       //Muestra u oculta el modo de IA sobre cada enemigo
     },
-    SPAWN_SLOT: { DUMMY_ENEMY: 0 },         //Qué crea cada hueco; los que no aparecen crean cajas de prueba
+    SPAWN_SLOT: { DUMMY_ENEMY: 0, TIGER: 1 },   //Qué crea cada hueco; los que no aparecen crean cajas de prueba
+    AI_DEBUG_TEXT_SIZE: 8,
+    AI_DEBUG_OFFSET_Y: 20,                  //Distancia del texto de depuración sobre el centro del enemigo
+    TERRAIN_PROBE_SIZE: 1,                  //Lado del rectángulo con el que el TerrainQuery consulta un punto
     STUN_TEST_MS: 1000,
     DAMAGE_TEST: 1,
     ENEMY_SPAWN_OFFSET_X: 48                //Los enemigos aparecen a esta distancia horizontal del StubTarget
@@ -192,7 +200,8 @@ export const ENEMY_STATE =
 export const ENEMY =
 {
     STUN_TINT: 0x6fa8ff,                //Tinte mientras está aturdido si no tiene anim 'stunned'
-    INITIAL_DIRECTION: DIRECTION.RIGHT
+    INITIAL_DIRECTION: DIRECTION.RIGHT,
+    EDGE_PROBE: { AHEAD_X: 4, DOWN_Y: 2 }   //isEdgeAhead(): punto delante del body y bajo los pies
 };
 
 /**
@@ -205,7 +214,43 @@ export const DUMMY_ENEMY =
     BODY: { WIDTH: 16, HEIGHT: 14, OFFSET_X: 8, OFFSET_Y: 18 }
 };
 
-export const TIGER = {};
+/**
+ * Modos de la FSM interna del Tiger (solo mientras su aiState es ACTIVE).
+ */
+export const TIGER_MODE =
+{
+    PATROL: 'patrol',
+    CHASE: 'chase'
+};
+
+/**
+ * Tiger: patrulla y persigue al objetivo cambiando de plataforma (DEV_LOG #021).
+ * Distancias en px, velocidades en px/s, tiempos en ms. Los niveles del Sandbox están separados 48 px.
+ */
+export const TIGER =
+{
+    SPEED: 35,                  //Patrulla
+    CHASE_SPEED: 60,            //Menor que la del jugador, para que pueda escapar
+    HEALTH: 1,                  //Provisional: falta decidir si muere o solo se aturde
+    DETECT_X: 120,              //Pasa a CHASE si el objetivo está a esta distancia o menos...
+    DETECT_Y: 56,               //...y a esta en vertical (su nivel y el adyacente)
+    LOSE_X: 160,                //Vuelve a PATROL si el objetivo se aleja más que esto (histéresis)
+    LOSE_Y: 104,
+    JUMP_FORCE: 240,            //≈64 px de altura: sube un nivel, nunca dos
+    JUMP_MARGIN: 8,             //Se resta a la altura de salto al buscar repisas (la columna libre se mira entera)
+    SAME_LEVEL_Y: 16,           //Diferencia vertical por debajo de la cual se considera la misma altura
+    CHASE_DEADZONE_X: 8,        //Si el objetivo está así de cerca en horizontal, no cambia de dirección
+    DECISION_MS: 400,           //Cada cuánto reevalúa (retraso de reacción)
+    MISTAKE_CHANCE: 0.15,       //Probabilidad de ignorar una decisión
+    PROBE:
+    {
+        LEDGE_AHEAD_X: 20,      //Repisa: distancia delante del borde delantero del body (así le da tiempo a subir antes de llegar)
+        CLEARANCE_AHEAD_X: 12,  //Columna que tiene que estar libre durante el salto, delante del borde delantero
+        LEDGE_MIN_Y: 16,        //Repisa: altura mínima sobre los pies
+        STEP_Y: 8               //Paso de los barridos verticales (no mayor que el grosor mínimo de una plataforma)
+    },
+    BODY: { WIDTH: 16, HEIGHT: 22, OFFSET_X: 8, OFFSET_Y: 10 }
+};
 
 export const CHIRP = {};
 

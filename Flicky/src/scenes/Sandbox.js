@@ -1,7 +1,8 @@
-import { ANIM_KEYS, ANIMS, ASSET_KEYS, ASSET_PATHS, FONTS, SANDBOX, SCENE_KEYS, SPRITESHEETS } from '../core/constants.js';
+import { ANIM_KEYS, ANIMS, ASSET_KEYS, ASSET_PATHS, ENEMY_STATE, FONTS, SANDBOX, SCENE_KEYS, SPRITESHEETS } from '../core/constants.js';
 import { EVENTS } from '../core/events.js';
 import { StubTarget } from '../entities/StubTarget.js';
 import { DummyEnemy } from '../entities/enemies/DummyEnemy.js';
+import { Tiger } from '../entities/enemies/Tiger.js';
 
 /**
  * Escena de pruebas para mecánicas aisladas (solo depuración).
@@ -9,10 +10,11 @@ import { DummyEnemy } from '../entities/enemies/DummyEnemy.js';
  *
  * Contiene suelo y plataformas estáticas, un StubTarget que hace de Player
  * y un grupo `hazards` donde van las entidades hostiles. La escena registra
- * colisiones y solapes y emite EVENTS.PLAYER_HIT, como hará cualquier nivel.
+ * colisiones y solapes, inyecta objetivo y terreno a los enemigos y emite
+ * EVENTS.PLAYER_HIT, como hará cualquier nivel.
  *
- * Teclas: flechas/SPACE mueven al StubTarget, 1/2/3 crean entidades,
- * X aturde y D daña a todos los enemigos, R reinicia y ESC vuelve al menú.
+ * Teclas: flechas/SPACE mueven al StubTarget, 1 crea un DummyEnemy, 2 un Tiger, 3 una caja de prueba,
+ * X aturde y D daña a todos los enemigos, I muestra el estado de IA, R reinicia y ESC vuelve al menú.
  */
 export class Sandbox extends Phaser.Scene
 {
@@ -28,6 +30,8 @@ export class Sandbox extends Phaser.Scene
             {frameWidth: SPRITESHEETS.HERO.FRAME_WIDTH, frameHeight: SPRITESHEETS.HERO.FRAME_HEIGHT});
         this.load.spritesheet(ASSET_KEYS.SLIME, SPRITESHEETS.SLIME.FILE,
             {frameWidth: SPRITESHEETS.SLIME.FRAME_WIDTH, frameHeight: SPRITESHEETS.SLIME.FRAME_HEIGHT});
+        this.load.spritesheet(ASSET_KEYS.TIGER, SPRITESHEETS.TIGER.FILE,
+            {frameWidth: SPRITESHEETS.TIGER.FRAME_WIDTH, frameHeight: SPRITESHEETS.TIGER.FRAME_HEIGHT});
 
         this.load.setPath(ASSET_PATHS.FONTS);
         this.load.bitmapFont(ASSET_KEYS.UI_FONT, FONTS.UI.PNG, FONTS.UI.FNT);
@@ -37,9 +41,13 @@ export class Sandbox extends Phaser.Scene
     {
         this.cameras.main.setBackgroundColor(SANDBOX.BACKGROUND_COLOR);
         this.enemiesDefeated = 0;
+        this.aiDebugVisible = true;
+        /** @type {Map<Phaser.GameObjects.GameObject, Phaser.GameObjects.BitmapText>} */
+        this.aiDebugLabels = new Map();
 
         this.registerAnimations();
         this.createPlatforms();
+        this.createTerrainQuery();
         this.createStubTarget();
         this.hazards = this.physics.add.group({collideWorldBounds: true});
 
@@ -48,23 +56,49 @@ export class Sandbox extends Phaser.Scene
         this.createHelpText();
     }
 
+    update()
+    {
+        this.updateAiDebugLabels();
+    }
+
     /**
      * Registra las animaciones de los enemigos. El AnimationManager es global,
      * así que cada clave se crea una sola vez aunque la escena se reinicie.
      */
     registerAnimations()
     {
-        if (!this.anims.exists(ANIM_KEYS.SLIME_RUN))
-        {
-            this.anims.create(
+        const sheetAnims =
+        [
+            { key: ANIM_KEYS.SLIME_RUN, texture: ASSET_KEYS.SLIME, frames: ANIMS.SLIME_RUN },
+            { key: ANIM_KEYS.TIGER_RUN, texture: ASSET_KEYS.TIGER, frames: ANIMS.TIGER_RUN }
+        ];
+        sheetAnims
+            .filter((_anim) => !this.anims.exists(_anim.key))
+            .forEach((_anim) =>
             {
-                key: ANIM_KEYS.SLIME_RUN,
-                frames: this.anims.generateFrameNumbers(ASSET_KEYS.SLIME,
-                    {start: ANIMS.SLIME_RUN.START, end: ANIMS.SLIME_RUN.END}),
-                frameRate: ANIMS.SLIME_RUN.FRAME_RATE,
-                repeat: ANIMS.SLIME_RUN.REPEAT
+                this.anims.create(
+                {
+                    key: _anim.key,
+                    frames: this.anims.generateFrameNumbers(_anim.texture,
+                        {start: _anim.frames.START, end: _anim.frames.END}),
+                    frameRate: _anim.frames.FRAME_RATE,
+                    repeat: _anim.frames.REPEAT
+                });
             });
-        }
+    }
+
+    /**
+     * Crea la consulta del terreno (contrato TerrainQuery) que se inyecta a los enemigos.
+     * En Sandbox el terreno son las plataformas, los únicos cuerpos estáticos de la escena.
+     */
+    createTerrainQuery()
+    {
+        const size = SANDBOX.TERRAIN_PROBE_SIZE;
+        /** @type {import('../types/contracts.js').TerrainQuery} */
+        this.terrain =
+        {
+            isSolidAt: (_x, _y) => this.physics.overlapRect(_x, _y, size, size, false, true).length > 0
+        };
     }
 
     /**
@@ -156,35 +190,84 @@ export class Sandbox extends Phaser.Scene
         });
         keyboard.on('keydown-' + SANDBOX.KEYS.STUN, () => this.stunAll(SANDBOX.STUN_TEST_MS));
         keyboard.on('keydown-' + SANDBOX.KEYS.DAMAGE, () => this.damageAll(SANDBOX.DAMAGE_TEST));
+        keyboard.on('keydown-' + SANDBOX.KEYS.AI_DEBUG, () =>
+        {
+            this.aiDebugVisible = !this.aiDebugVisible;
+        });
     }
 
     /**
-     * Crea la entidad asociada a un hueco (0..2). El hueco 1 crea un DummyEnemy;
-     * hasta que existan Tiger (S2) y Chirp (S3), los huecos 2 y 3 crean cajas hostiles de prueba.
+     * Crea la entidad asociada a un hueco (0..2). El hueco 1 crea un DummyEnemy y el 2 un Tiger;
+     * hasta que exista Chirp (S3), el hueco 3 crea una caja hostil de prueba.
      * @param {number} _slot - Índice del hueco de creación.
      */
     spawnEntity(_slot)
     {
         if (_slot === SANDBOX.SPAWN_SLOT.DUMMY_ENEMY)
         {
-            this.spawnDummyEnemy();
+            this.addEnemy(new DummyEnemy(this, this.enemySpawnX(), this.enemySpawnY()));
+            return;
+        }
+        if (_slot === SANDBOX.SPAWN_SLOT.TIGER)
+        {
+            this.addEnemy(new Tiger(this, this.enemySpawnX(), this.enemySpawnY()));
             return;
         }
         this.spawnProbe(_slot);
     }
 
     /**
-     * Crea un DummyEnemy junto al StubTarget, lo mete en `hazards` y le inyecta el objetivo.
+     * Mete un enemigo en `hazards` y le inyecta el objetivo y el terreno, como hará cualquier nivel.
+     * @param {import('../entities/enemies/BaseEnemy.js').BaseEnemy} _enemy - Enemigo recién creado.
      */
-    spawnDummyEnemy()
+    addEnemy(_enemy)
     {
-        const enemy = new DummyEnemy(
-            this,
-            this.stubTarget.x + SANDBOX.ENEMY_SPAWN_OFFSET_X,
-            this.stubTarget.y - SANDBOX.PROBE_DROP_OFFSET_Y
-        );
-        this.hazards.add(enemy);
-        enemy.setTarget(this.stubTarget);
+        this.hazards.add(_enemy);
+        _enemy.setTarget(this.stubTarget).setTerrain(this.terrain);
+    }
+
+    /** @returns {number} X de aparición de los enemigos: junto al StubTarget. */
+    enemySpawnX()
+    {
+        return this.stubTarget.x + SANDBOX.ENEMY_SPAWN_OFFSET_X;
+    }
+
+    /** @returns {number} Y de aparición de los enemigos: sobre el StubTarget. */
+    enemySpawnY()
+    {
+        return this.stubTarget.y - SANDBOX.PROBE_DROP_OFFSET_Y;
+    }
+
+    /**
+     * Pinta sobre cada enemigo su estado de IA: el modo interno si lo tiene y está ACTIVE
+     * (p. ej. patrol/chase del Tiger), o su aiState si no. Borra las etiquetas de los enemigos destruidos.
+     */
+    updateAiDebugLabels()
+    {
+        this.aiDebugLabels.forEach((_label, _enemy) =>
+        {
+            if (!_enemy.active)
+            {
+                _label.destroy();
+                this.aiDebugLabels.delete(_enemy);
+            }
+        });
+
+        this.hazards.getChildren()
+            .filter((_child) => typeof _child.aiState === 'string')
+            .forEach((_enemy) =>
+            {
+                let label = this.aiDebugLabels.get(_enemy);
+                if (!label)
+                {
+                    label = this.add.bitmapText(0, 0, ASSET_KEYS.UI_FONT, '', SANDBOX.AI_DEBUG_TEXT_SIZE).setOrigin(0.5);
+                    this.aiDebugLabels.set(_enemy, label);
+                }
+                const text = _enemy.aiState === ENEMY_STATE.ACTIVE && _enemy.mode ? _enemy.mode : _enemy.aiState;
+                label.setVisible(this.aiDebugVisible)
+                    .setPosition(_enemy.x, _enemy.y - SANDBOX.AI_DEBUG_OFFSET_Y)
+                    .setText(text);
+            });
     }
 
     /**
@@ -262,8 +345,8 @@ export class Sandbox extends Phaser.Scene
     updateHelpText()
     {
         this.helpText.setText(
-            'SANDBOX  1/2/3 spawn  R reset  ESC menu\n'
-            + 'X stun  D damage  KO: ' + this.enemiesDefeated
+            'SANDBOX 1 dummy 2 tiger 3 box R reset\n'
+            + 'X stun D dmg I ai ESC menu KO: ' + this.enemiesDefeated
         );
     }
 }

@@ -31,6 +31,7 @@ import { EVENTS } from '../../core/events.js';
  */
 
 /** @typedef {import('../../types/contracts.js').Target} Target */
+/** @typedef {import('../../types/contracts.js').TerrainQuery} TerrainQuery */
 
 /**
  * Clase base de todos los enemigos. Resuelve lo común: física, estado de IA,
@@ -67,6 +68,8 @@ export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
         this.direction = ENEMY.INITIAL_DIRECTION;
         /** @type {Target | null} */
         this.target = null;
+        /** @type {TerrainQuery | null} */
+        this.terrain = null;
 
         if (_config.body)
         {
@@ -95,6 +98,17 @@ export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
     setTarget(_target)
     {
         this.target = _target;
+        return this;
+    }
+
+    /**
+     * Inyecta la consulta del terreno que usan `isEdgeAhead()` y las IAs que buscan plataformas.
+     * @param {TerrainQuery | null} _terrain - Consulta del terreno (contrato TerrainQuery) o null para quitarla.
+     * @returns {this}
+     */
+    setTerrain(_terrain)
+    {
+        this.terrain = _terrain;
         return this;
     }
 
@@ -227,14 +241,15 @@ export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
     }
 
     /**
-     * Se mueve en horizontal a la velocidad de sus stats y mira hacia esa dirección.
+     * Se mueve en horizontal y mira hacia esa dirección.
      * @param {number} _dir - DIRECTION.LEFT o DIRECTION.RIGHT.
+     * @param {number} [_speed] - Velocidad en px/s. Por defecto, la de sus stats.
      * @protected
      */
-    moveHorizontally(_dir)
+    moveHorizontally(_dir, _speed = this.config.stats.speed)
     {
         this.flipToDirection(_dir);
-        this.setVelocityX(_dir * this.config.stats.speed);
+        this.setVelocityX(_dir * _speed);
     }
 
     /**
@@ -267,6 +282,24 @@ export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
     isBlockedAhead()
     {
         return this.direction > 0 ? this.body.blocked.right : this.body.blocked.left;
+    }
+
+    /**
+     * Mira si delante de los pies, en la dirección en la que mira, se acaba el suelo.
+     * Sin terreno inyectado no puede saberlo y devuelve false (se comporta como antes de existir la sonda).
+     * @returns {boolean} true si hay un borde delante.
+     * @protected
+     */
+    isEdgeAhead()
+    {
+        if (!this.terrain)
+        {
+            return false;
+        }
+        const probeX = this.direction > 0
+            ? this.body.right + ENEMY.EDGE_PROBE.AHEAD_X
+            : this.body.left - ENEMY.EDGE_PROBE.AHEAD_X;
+        return !this.terrain.isSolidAt(probeX, this.body.bottom + ENEMY.EDGE_PROBE.DOWN_Y);
     }
 
     /**
