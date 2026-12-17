@@ -1,5 +1,6 @@
 import { ANIM_KEYS, ASSET_KEYS, PHYSICS, TIGER, TIGER_MODE } from '../../core/constants.js';
 import { BaseEnemy } from './BaseEnemy.js';
+import { JumpProbe } from './behaviours/JumpProbe.js';
 
 /**
  * Enemigo perseguidor (DEV_LOG #021). Mientras está ACTIVE tiene su propia FSM:
@@ -25,11 +26,14 @@ export class Tiger extends BaseEnemy
     /** En CHASE, con el objetivo más arriba: busca en cada frame una repisa a la que saltar. */
     #climbing = false;
 
-    /** Altura que alcanza al saltar (física del tiro vertical). */
-    static #JUMP_HEIGHT = TIGER.JUMP_FORCE ** 2 / (2 * PHYSICS.GRAVITY);
-
-    /** Altura máxima de una repisa a la que intenta saltar (con margen para que los pies la superen). */
-    static #MAX_LEDGE_HEIGHT = Tiger.#JUMP_HEIGHT - TIGER.JUMP_MARGIN;
+    /** Sensor de repisas y de hueco para saltar. No tiene estado, así que lo comparten todos los Tigers. */
+    static #JUMP_PROBE = new JumpProbe(
+    {
+        jumpForce: TIGER.JUMP_FORCE,
+        gravity: PHYSICS.GRAVITY,
+        jumpMargin: TIGER.JUMP_MARGIN,
+        probe: TIGER.PROBE
+    });
 
     /**
      * @param {Phaser.Scene} _scene - Escena a la que se añade.
@@ -106,14 +110,29 @@ export class Tiger extends BaseEnemy
 
         const dx = this.target.body.center.x - this.body.center.x;
         const dy = this.target.body.bottom - this.body.bottom;
-
-        //En el aire mantiene la dirección: si no, abortaría los saltos a medias
-        if (Math.abs(dx) > TIGER.CHASE_DEADZONE_X && this.isOnGround())
-        {
-            this.direction = Math.sign(dx);
-        }
         this.#dropping = dy > TIGER.SAME_LEVEL_Y;
         this.#climbing = dy < -TIGER.SAME_LEVEL_Y;
+
+        //En el aire mantiene la dirección: si no, abortaría los saltos a medias
+        const towardTarget = Math.sign(dx);
+        if (Math.abs(dx) > TIGER.CHASE_DEADZONE_X && this.isOnGround() && this.#canFace(towardTarget))
+        {
+            this.direction = towardTarget;
+        }
+    }
+
+    /**
+     * Si quiere subir, solo se gira hacia el objetivo cuando en esa dirección tiene sitio para saltar.
+     * Si no (está debajo de la plataforma o pegado a su borde), sigue recto: sale de debajo,
+     * toma distancia y se gira en una decisión posterior, ya con hueco para saltar a la repisa.
+     * @param {number} _dir - Dirección hacia el objetivo (-1 o 1).
+     * @returns {boolean}
+     */
+    #canFace(_dir)
+    {
+        return !this.#climbing
+            || !this.terrain
+            || Tiger.#JUMP_PROBE.hasRoomToJump(this.terrain, this.body, _dir);
     }
 
     /**
@@ -148,7 +167,8 @@ export class Tiger extends BaseEnemy
     #move()
     {
         const grounded = this.isOnGround() && this.body.velocity.y >= 0;
-        if (grounded && this.#climbing && this.#canJumpToLedgeAhead())
+        if (grounded && this.#climbing && this.terrain
+            && Tiger.#JUMP_PROBE.canJumpToLedgeAhead(this.terrain, this.body, this.direction))
         {
             this.setVelocityY(-TIGER.JUMP_FORCE);
         }
@@ -159,60 +179,5 @@ export class Tiger extends BaseEnemy
 
         const speed = this.#mode === TIGER_MODE.CHASE ? TIGER.CHASE_SPEED : TIGER.SPEED;
         this.moveHorizontally(this.direction, speed);
-    }
-
-    /**
-     * Mira si puede saltar a una repisa que tiene delante. Se llama en cada frame mientras quiere subir,
-     * así salta justo cuando la repisa entra en la sonda y le da tiempo a subir antes de llegar a ella.
-     * Necesita la columna libre sobre él y justo delante, para no darse con la cabeza contra la plataforma.
-     * @returns {boolean} true si hay repisa alcanzable y nada encima que se lo impida.
-     */
-    #canJumpToLedgeAhead()
-    {
-        if (!this.terrain)
-        {
-            return false;
-        }
-
-        const front = this.direction > 0 ? this.body.right : this.body.left;
-        return this.#hasLedgeAt(front + this.direction * TIGER.PROBE.LEDGE_AHEAD_X)
-            && this.#isColumnClear(this.body.center.x)
-            && this.#isColumnClear(front + this.direction * TIGER.PROBE.CLEARANCE_AHEAD_X);
-    }
-
-    /**
-     * Barre hacia arriba desde LEDGE_MIN_Y hasta la altura máxima de repisa y busca un punto sólido con hueco encima.
-     * @param {number} _x - X (mundo) de la columna a barrer.
-     * @returns {boolean}
-     */
-    #hasLedgeAt(_x)
-    {
-        const feetY = this.body.bottom;
-        for (let height = TIGER.PROBE.LEDGE_MIN_Y; height <= Tiger.#MAX_LEDGE_HEIGHT; height += TIGER.PROBE.STEP_Y)
-        {
-            const y = feetY - height;
-            if (this.terrain.isSolidAt(_x, y) && !this.terrain.isSolidAt(_x, y - TIGER.PROBE.STEP_Y))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Comprueba que sobre la cabeza no haya nada sólido en toda la altura del salto.
-     * @param {number} _x - X (mundo) de la columna.
-     * @returns {boolean}
-     */
-    #isColumnClear(_x)
-    {
-        for (let rise = TIGER.PROBE.STEP_Y; rise <= Tiger.#JUMP_HEIGHT; rise += TIGER.PROBE.STEP_Y)
-        {
-            if (this.terrain.isSolidAt(_x, this.body.top - rise))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 }
