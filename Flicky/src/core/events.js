@@ -66,5 +66,7 @@ export const EVENTS =
      * Ejemplo de emisión:
      *   this.emitter.emit(EVENTS.CHIRPS_DELIVERED, delivered.length);
      */
-    CHIRPS_DELIVERED: 'chirps:delivered'
+    CHIRPS_DELIVERED: 'chirps:delivered',
+
+    DIAMOND_COLLECTED: 'diamond:collected'
 };

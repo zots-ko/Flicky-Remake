@@ -1,4 +1,5 @@
 import { PLAYER } from '../core/constants.js';
+import { EVENTS } from '../core/events.js';
 import { THROWABLE_STATE } from './throwable.js';
 
 export class Player extends Phaser.Physics.Arcade.Sprite
@@ -33,6 +34,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite
             this.body.setDamping(true);
             this.body.setDragX(PLAYER.DECELERATION);
             this.body.setMaxVelocityX(PLAYER.MAX_SPEED);
+            this.scene.game.events.emit(EVENTS.PLAYER_READY, this);
         }
 
         setColliders()
@@ -137,5 +139,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite
             _hero.throwableRef.playerRef = _hero;
             _hero.throwableRef.throwableState = THROWABLE_STATE.PICKED_UP;
         }
+    }
+
+    collectDiamond(_diamond, _hero)
+    {
+        _diamond.collectText();
+        _diamond.destroy();
+        this.scene.game.events.emit(EVENTS.DIAMOND_COLLECTED);
     }
 }

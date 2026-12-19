@@ -1,5 +1,6 @@
 import { Player } from '../entities/player.js';
 import { Throwable } from '../entities/throwable.js';
+import { Diamond } from '../entities/Diamond.js';
 
 /**
  * Escena provisional del primer nivel. Aquí se irán montando el mapa,
@@ -34,8 +35,9 @@ export class Level1 extends Phaser.Scene
     { //Pinta assets en pantalla
         this.cameras.main.setBackgroundColor('#000');
 
-        this.player = new Player(this, 100, 100, 'hero');
         this.throwable = new Throwable(this, 200, 100, 'gem');
+        this.diamond = new Diamond(this, 300, 100, 'gem');
+        this.player = new Player(this, 100, 100, 'hero');
 
         // Place the floor 20px above the bottom of the game canvas
         const floorY = this.scale.height - 20;
@@ -47,6 +49,5 @@ export class Level1 extends Phaser.Scene
         // Add collider
         this.physics.add.collider(this.player, this.tempGround)
         this.physics.add.collider(this.throwable, this.tempGround)
-        this.physics.add.collider(this.throwable, this.player, this.player.pickUpThrowable)
     }
 }
