@@ -68,5 +68,6 @@ export const EVENTS =
      */
     CHIRPS_DELIVERED: 'chirps:delivered',
 
-    DIAMOND_COLLECTED: 'diamond:collected'
+    SCORE_UP: 'score:up',
+    SCORE_UPDATED: 'score-updated',
 };

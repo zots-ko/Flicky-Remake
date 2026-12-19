@@ -145,6 +145,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite
     {
         _diamond.collectText();
         _diamond.destroy();
-        this.scene.game.events.emit(EVENTS.DIAMOND_COLLECTED);
+        this.scene.game.events.emit(EVENTS.SCORE_UP, 300);
     }
 }
