@@ -1,14 +1,19 @@
 // core/ScoreManager.js
 import { EVENTS } from './events.js';
 
+const HIGHSCORE_KEY = 'flicky_highscore';
+
 class ScoreManager {
-    constructor() {
+    constructor() 
+    {
         this.score = 0;
+        this.highscore = Number(localStorage.getItem(HIGHSCORE_KEY)) || 0;
         this.game = null;
         this.isInitialized = false;
     }
 
-    init(game) {
+    init(game) 
+    {
         console.log("ScoreManager init called! Event key:", EVENTS.SCORE_UP);
         // Prevent duplicate listeners if a scene restarts
         if (this.isInitialized) return;
@@ -20,32 +25,43 @@ class ScoreManager {
         this.game.events.on(EVENTS.SCORE_UP, this.onScoreUp, this);
     }
 
-    onScoreUp(points = 10) {
+    onScoreUp(points = 10) 
+    {
         this.addScore(points);
     }
 
-    addScore(points) {
+    addScore(points) 
+    {
         this.score += points;
-        console.log(`Score: ${this.score} | Diamonds: ${this.diamonds}`);
+        console.log(`Score: ${this.score} | High Score: ${this.highscore}`);
+
+        if (this.score > this.highscore) 
+        {
+            this.highscore = this.score;
+            localStorage.setItem(HIGHSCORE_KEY, this.highscore);
+        }
 
         //event so a HUD scene can updare text
-        this.game.events.emit(EVENTS.SCORE_UPDATED, this.score, this.diamonds);
+        this.game.events.emit(EVENTS.SCORE_UPDATED, this.score);
     }
 
-    reset() {
+    reset() 
+    {
         this.score = 0;
-        this.diamonds = 0;
-        if (this.game) {
-            this.game.events.emit(EVENTS.SCORE_UPDATED, this.score, this.diamonds);
+        if (this.game) 
+        {
+            this.game.events.emit(EVENTS.SCORE_UPDATED, this.score);
         }
     }
 
-    getScore() {
+    getScore() 
+    {
         return this.score;
     }
 
-    getDiamonds() {
-        return this.diamonds;
+    getHighScore()
+    {
+        return this.highscore;
     }
 }
 
