@@ -5,8 +5,10 @@ import { Player } from '../entities/player.js';
 import { Chirp } from '../entities/Chirp.js';
 import { FollowChain } from '../entities/FollowChain.js';
 import { DummyEnemy } from '../entities/enemies/DummyEnemy.js';
+import { Iggy } from '../entities/enemies/Iggy.js';
 import { Tiger } from '../entities/enemies/Tiger.js';
 import { AiDebugOverlay } from '../ui/AiDebugOverlay.js';
+import { SandboxStage } from './SandboxStage.js';
 
 /**
  * @typedef {object} SandboxData
@@ -15,15 +17,15 @@ import { AiDebugOverlay } from '../ui/AiDebugOverlay.js';
 
 /**
  * Escena de pruebas para mecánicas aisladas (solo depuración).
- * Solo se registra si DEBUG.SANDBOX es true.
+ * Solo se registra si DEBUG.SANDBOX es true. Se abre con `?scene=Sandbox` en la URL (ver main.js).
  *
- * Contiene suelo y plataformas estáticas, un objetivo (StubTarget o el Player real), un grupo `hazards`
- * con los enemigos, un grupo `chirps`, su fila (FollowChain) y una zona de salida. La escena registra
+ * Contiene el escenario (SandboxStage), un objetivo (StubTarget o el Player real), un grupo `hazards`
+ * con los enemigos, un grupo `chirps` y su fila (FollowChain). La escena registra
  * colisiones y solapes, inyecta dependencias y emite EVENTS.PLAYER_HIT, como hará cualquier nivel.
  *
- * Teclas: flechas/SPACE mueven al objetivo, 1 crea un DummyEnemy, 2 un Tiger, 3 un Chirp,
+ * Teclas: flechas/SPACE mueven al objetivo, 1 crea un DummyEnemy, 2 un Tiger, 3 un Chirp, 4 un Iggy,
  * X aturde y D daña a todos los enemigos, I muestra el estado de IA, P alterna StubTarget/Player,
- * R reinicia y ESC vuelve al menú.
+ * R reinicia y ESC vuelve a la pantalla de título.
  */
 export class Sandbox extends Phaser.Scene
 {
@@ -42,18 +44,20 @@ export class Sandbox extends Phaser.Scene
 
     preload()
     {
-        this.load.setPath(ASSET_PATHS.SPRITESHEETS);
         const sheets =
         [
             { key: ASSET_KEYS.HERO, sheet: SPRITESHEETS.HERO },
             { key: ASSET_KEYS.SLIME, sheet: SPRITESHEETS.SLIME },
             { key: ASSET_KEYS.TIGER, sheet: SPRITESHEETS.TIGER },
+            { key: ASSET_KEYS.IGGY, sheet: SPRITESHEETS.IGGY, path: ASSET_PATHS.GAME_SPRITESHEETS },
             { key: ASSET_KEYS.CHIRP, sheet: SPRITESHEETS.CHIRP },
             { key: ASSET_KEYS.EXIT, sheet: SPRITESHEETS.EXIT }
         ];
-        sheets.forEach(({ key, sheet }) =>
+        sheets.forEach(({ key, sheet, path = ASSET_PATHS.SPRITESHEETS }) =>
         {
-            this.load.spritesheet(key, sheet.FILE, {frameWidth: sheet.FRAME_WIDTH, frameHeight: sheet.FRAME_HEIGHT});
+            this.load.setPath(path);
+            this.load.spritesheet(key, sheet.FILE,
+                {frameWidth: sheet.FRAME_WIDTH, frameHeight: sheet.FRAME_HEIGHT, spacing: sheet.SPACING ?? 0});
         });
 
         this.load.setPath(ASSET_PATHS.FONTS);
@@ -68,9 +72,7 @@ export class Sandbox extends Phaser.Scene
         this.chirpSpawnIndex = 0;
 
         this.registerAnimations();
-        this.createPlatforms();
-        this.createTerrainQuery();
-        this.createExitZone();
+        this.stage = new SandboxStage(this);
         this.createTarget();
         this.hazards = this.physics.add.group({collideWorldBounds: true});
         this.chirps = this.physics.add.group({collideWorldBounds: true});
@@ -106,7 +108,8 @@ export class Sandbox extends Phaser.Scene
         const sheetAnims =
         [
             { key: ANIM_KEYS.SLIME_RUN, texture: ASSET_KEYS.SLIME, frames: ANIMS.SLIME_RUN },
-            { key: ANIM_KEYS.TIGER_RUN, texture: ASSET_KEYS.TIGER, frames: ANIMS.TIGER_RUN }
+            { key: ANIM_KEYS.TIGER_RUN, texture: ASSET_KEYS.TIGER, frames: ANIMS.TIGER_RUN },
+            { key: ANIM_KEYS.IGGY_CRAWL, texture: ASSET_KEYS.IGGY, frames: ANIMS.IGGY_CRAWL }
         ];
         sheetAnims
             .filter((_anim) => !this.anims.exists(_anim.key))
@@ -121,57 +124,6 @@ export class Sandbox extends Phaser.Scene
                     repeat: _anim.frames.REPEAT
                 });
             });
-    }
-
-    /**
-     * Crea la consulta del terreno (contrato TerrainQuery) que se inyecta a los enemigos.
-     * En Sandbox el terreno son las plataformas: se filtran porque la zona de salida también tiene body estático.
-     */
-    createTerrainQuery()
-    {
-        const size = SANDBOX.TERRAIN_PROBE_SIZE;
-        /** @type {import('../types/contracts.js').TerrainQuery} */
-        this.terrain =
-        {
-            isSolidAt: (_x, _y) => this.physics.overlapRect(_x, _y, size, size, false, true)
-                .some((_body) => this.platforms.contains(_body.gameObject))
-        };
-    }
-
-    /**
-     * Genera la textura de plataforma (una sola vez) y crea las plataformas estáticas de SANDBOX.PLATFORMS.
-     */
-    createPlatforms()
-    {
-        if (!this.textures.exists(ASSET_KEYS.SANDBOX_PLATFORM))
-        {
-            this.add.graphics()
-                .fillStyle(SANDBOX.PLATFORM_COLOR)
-                .fillRect(0, 0, SANDBOX.PLATFORM_TILE, SANDBOX.PLATFORM_TILE)
-                .generateTexture(ASSET_KEYS.SANDBOX_PLATFORM, SANDBOX.PLATFORM_TILE, SANDBOX.PLATFORM_TILE)
-                .destroy();
-        }
-
-        this.platforms = this.physics.add.staticGroup();
-        SANDBOX.PLATFORMS.forEach((_rect) =>
-        {
-            this.platforms.create(_rect.x, _rect.y, ASSET_KEYS.SANDBOX_PLATFORM)
-                .setOrigin(0)
-                .setDisplaySize(_rect.w, _rect.h)
-                .refreshBody();
-        });
-    }
-
-    /**
-     * Crea la zona de salida de los Chirps: una Zone con body estático y el arte de la puerta encima.
-     * En un nivel real saldrá de una capa de objetos de Tiled.
-     */
-    createExitZone()
-    {
-        const rect = SANDBOX.EXIT_ZONE;
-        this.add.image(rect.x + rect.w / 2, rect.y + rect.h, ASSET_KEYS.EXIT, SPRITESHEETS.EXIT.FRAME).setOrigin(0.5, 1);
-        this.exitZone = this.add.zone(rect.x, rect.y, rect.w, rect.h).setOrigin(0);
-        this.physics.add.existing(this.exitZone, true);
     }
 
     /**
@@ -196,11 +148,13 @@ export class Sandbox extends Phaser.Scene
     /**
      * Registra colisiones con las plataformas y el solape hostil → PLAYER_HIT.
      * Un enemigo que no es dañino en ese momento (isHarmful() false, p. ej. aturdido) no emite PLAYER_HIT.
+     * Un enemigo con collidesWithTerrain() decide cuándo choca con las plataformas; los demás, siempre.
      */
     registerCollisions()
     {
-        this.physics.add.collider(this.target, this.platforms);
-        this.physics.add.collider(this.hazards, this.platforms);
+        this.physics.add.collider(this.target, this.stage.platforms);
+        this.physics.add.collider(this.hazards, this.stage.platforms, null,
+            (_a, _b) => this.pickHazard(_a, _b).collidesWithTerrain?.() ?? true);
         this.physics.add.overlap(this.hazards, this.target,
             (_a, _b) =>
             {
@@ -219,7 +173,7 @@ export class Sandbox extends Phaser.Scene
      */
     registerChirpOverlaps()
     {
-        this.physics.add.collider(this.chirps, this.platforms, null,
+        this.physics.add.collider(this.chirps, this.stage.platforms, null,
             (_a, _b) => this.pickChirp(_a, _b).collidesWithTerrain());
 
         this.physics.add.overlap(this.target, this.chirps,
@@ -238,7 +192,7 @@ export class Sandbox extends Phaser.Scene
                 return this.chain.indexOf(chirp) >= 0 && this.isHarmful(this.otherThan(_a, _b, chirp));
             });
 
-        this.physics.add.overlap(this.target, this.exitZone,
+        this.physics.add.overlap(this.target, this.stage.exitZone,
             () => this.chain.deliverAll(),
             () => this.chain.count > 0);
     }
@@ -265,7 +219,7 @@ export class Sandbox extends Phaser.Scene
     }
 
     /**
-     * Teclas de depuración: R reinicia, P reinicia alternando el objetivo, ESC vuelve al menú, 1/2/3 crean entidades.
+     * Teclas de depuración: R reinicia, P reinicia alternando el objetivo, ESC vuelve al título, 1/2/3/4 crean entidades.
      */
     registerDebugKeys()
     {
@@ -274,13 +228,14 @@ export class Sandbox extends Phaser.Scene
             () => this.scene.restart({useRealPlayer: this.useRealPlayer}));
         keyboard.once('keydown-' + SANDBOX.KEYS.SWAP_TARGET,
             () => this.scene.restart({useRealPlayer: !this.useRealPlayer}));
-        keyboard.once('keydown-' + SANDBOX.KEYS.BACK, () => this.scene.start(SCENE_KEYS.MENU));
+        keyboard.once('keydown-' + SANDBOX.KEYS.BACK, () => this.scene.start(SCENE_KEYS.TITLE));
 
         const spawners = new Map(
         [
             [SANDBOX.SPAWN_SLOT.DUMMY_ENEMY, () => this.addEnemy(new DummyEnemy(this, this.enemySpawnX(), this.enemySpawnY()))],
             [SANDBOX.SPAWN_SLOT.TIGER, () => this.addEnemy(new Tiger(this, this.enemySpawnX(), this.enemySpawnY()))],
-            [SANDBOX.SPAWN_SLOT.CHIRP, () => this.spawnChirp()]
+            [SANDBOX.SPAWN_SLOT.CHIRP, () => this.spawnChirp()],
+            [SANDBOX.SPAWN_SLOT.IGGY, () => this.addEnemy(new Iggy(this, this.enemySpawnX(), this.enemySpawnY()))]
         ]);
         SANDBOX.KEYS.SPAWN.forEach((_keyName, _slot) =>
         {
@@ -299,7 +254,7 @@ export class Sandbox extends Phaser.Scene
     addEnemy(_enemy)
     {
         this.hazards.add(_enemy);
-        _enemy.setTarget(this.target).setTerrain(this.terrain);
+        _enemy.setTarget(this.target).setTerrain(this.stage.terrain);
     }
 
     /**
@@ -345,6 +300,16 @@ export class Sandbox extends Phaser.Scene
     pickChirp(_a, _b)
     {
         return _a instanceof Chirp ? _a : _b;
+    }
+
+    /**
+     * @param {Phaser.GameObjects.GameObject} _a
+     * @param {Phaser.GameObjects.GameObject} _b
+     * @returns {Phaser.GameObjects.GameObject} El enemigo de los dos objetos de un choque.
+     */
+    pickHazard(_a, _b)
+    {
+        return this.hazards.contains(_a) ? _a : _b;
     }
 
     /**
@@ -426,8 +391,8 @@ export class Sandbox extends Phaser.Scene
     updateHelpText()
     {
         this.helpText.setText(
-            'SANDBOX 1 dummy 2 tiger 3 chirp R reset\n'
-            + 'X stun D dmg I ai P swap ESC menu\n'
+            '1 dummy 2 tiger 3 chirp 4 iggy R reset\n'
+            + 'X stun D dmg I ai P swap ESC title\n'
             + (this.useRealPlayer ? 'PLAYER' : 'STUB')
             + '  KO ' + this.enemiesDefeated
             + '  LINE ' + this.chain.count

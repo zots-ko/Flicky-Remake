@@ -34,9 +34,17 @@
 /**
  * Consulta del terreno sólido del nivel. La escena la crea y la inyecta con `setTerrain()`,
  * así la entidad no necesita saber si el nivel usa cuerpos estáticos o un tilemap.
+ * Tiene que coincidir al píxel con la colisión real: Iggy se alinea con lo que devuelve.
  * Sandbox la implementa con `physics.overlapRect`; un nivel con tilemap, con `layer.getTileAtWorldXY(x, y)?.collides`.
  * @typedef {object} TerrainQuery
  * @property {(x: number, y: number) => boolean} isSolidAt - true si el punto (en coordenadas de mundo) es sólido.
+ */
+
+/**
+ * Algo que no siempre choca con el terreno: Iggy pegado a una superficie o cruzando por el fondo, o un Chirp en la fila.
+ * La escena usa `collidesWithTerrain()` como processCallback del collider con el terreno; lo que no lo cumple choca siempre.
+ * @typedef {object} TerrainCollider
+ * @property {() => boolean} collidesWithTerrain
  */
 
 /**
