@@ -34,7 +34,8 @@ export const SCALE =
  */
 export const DEBUG =
 {
-    SANDBOX: true   //Si es false, la escena Sandbox no se registra ni se puede abrir
+    SANDBOX: true,          //Si es false, la escena Sandbox no se registra ni se puede abrir
+    SCENE_PARAM: 'scene'    //Parámetro de la URL para arrancar en Sandbox: ?scene=Sandbox
 };
 
 /**
@@ -42,6 +43,7 @@ export const DEBUG =
  */
 export const SCENE_KEYS =
 {
+    TITLE: 'TitleScreen',
     MENU: 'Menu',
     LEVEL1: 'Level1',
     SANDBOX: 'Sandbox'
@@ -58,6 +60,7 @@ export const ASSET_PATHS =
     FONTS: ASSET_ROOT + 'fonts/',
     BACKGROUNDS: ASSET_ROOT + 'sprites/backgrounds/',
     SPRITESHEETS: ASSET_ROOT + 'sprites/spritesheets/',
+    GAME_SPRITESHEETS: 'assets/sprites/spritesheets/',  //Arte del juego (fuera de protoArt)
     UI: ASSET_ROOT + 'sprites/ui/',
     TILESETS: ASSET_ROOT + 'tiled/tilesets/',
     MAPS: ASSET_ROOT + 'tiled/maps/'
@@ -72,19 +75,22 @@ export const ASSET_KEYS =
     HERO: 'hero',
     SLIME: 'slime',
     TIGER: 'tiger',
+    IGGY: 'iggy',
     CHIRP: 'chirp',
     EXIT: 'exit',
     SANDBOX_PLATFORM: 'sandboxPlatform'     //Textura generada en Sandbox, no se carga de disco
 };
 
 /**
- * Ficheros y tamaño de frame de cada spritesheet de protoArt.
+ * Ficheros y tamaño de frame de cada spritesheet. Son de protoArt, salvo IGGY (GAME_SPRITESHEETS).
+ * SPACING (opcional): píxeles de separación entre frames.
  */
 export const SPRITESHEETS =
 {
     HERO: { FILE: 'hero.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
     SLIME: { FILE: 'slime.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },
     TIGER: { FILE: 'jumper.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },   //Arte provisional
+    IGGY: { FILE: 'iggy.png', FRAME_WIDTH: 16, FRAME_HEIGHT: 16, SPACING: 1 },  //La hoja no es regular: solo sirven los frames 4-7
     CHIRP: { FILE: 'enemigos-objetos.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32, FRAME: 3 },  //Arte provisional: el bichito azul
     EXIT: { FILE: 'entry.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 40, FRAME: 0 }               //Arte provisional de la zona de salida
 };
@@ -95,7 +101,8 @@ export const SPRITESHEETS =
 export const ANIM_KEYS =
 {
     SLIME_RUN: 'slimeRun',
-    TIGER_RUN: 'tigerRun'
+    TIGER_RUN: 'tigerRun',
+    IGGY_CRAWL: 'iggyCrawl'
 };
 
 /**
@@ -105,7 +112,8 @@ export const ANIM_KEYS =
 export const ANIMS =
 {
     SLIME_RUN: { START: 0, END: 3, FRAME_RATE: 10, REPEAT: -1 },
-    TIGER_RUN: { START: 0, END: 3, FRAME_RATE: 8, REPEAT: -1 }
+    TIGER_RUN: { START: 0, END: 3, FRAME_RATE: 8, REPEAT: -1 },
+    IGGY_CRAWL: { START: 4, END: 7, FRAME_RATE: 8, REPEAT: -1 }
 };
 
 export const FONTS =
@@ -139,7 +147,11 @@ export const SANDBOX =
         { x: 0,   y: 208, w: 320, h: 16 },  //Suelo
         { x: 24,  y: 160, w: 88,  h: 8 },
         { x: 208, y: 160, w: 88,  h: 8 },
-        { x: 112, y: 112, w: 96,  h: 8 }
+        { x: 112, y: 112, w: 96,  h: 8 },
+        { x: 156, y: 120, w: 8,   h: 16 },  //Poste bajo la plataforma central: esquinas interiores con el techo
+        { x: 304, y: 192, w: 16,  h: 16 },  //Escalón a la derecha: esquina interior con el suelo
+        { x: 0,   y: 112, w: 40,  h: 8 },   //Encima de las laterales: Iggy cruza entre ellas por el fondo, en vertical
+        { x: 280, y: 112, w: 40,  h: 8 }
     ],
     TARGET_SPAWN: { x: 160, y: 180 },          //Donde aparece el objetivo (StubTarget o Player)
     EXIT_ZONE: { x: 8, y: 168, w: 24, h: 40 },  //Zona de salida de los Chirps, sobre el suelo a la izquierda
@@ -159,17 +171,17 @@ export const SANDBOX =
     {
         RESTART: 'R',
         BACK: 'ESC',
-        SPAWN: ['ONE', 'TWO', 'THREE'],     //Índice 0..2 → hueco de creación 1..3 (ver SPAWN_SLOT)
+        SPAWN: ['ONE', 'TWO', 'THREE', 'FOUR'],     //Índice 0..3 → hueco de creación 1..4 (ver SPAWN_SLOT)
         JUMP: 'SPACE',
         STUN: 'X',                          //Aturde a todos los enemigos
         DAMAGE: 'D',                        //Quita vida a todos los enemigos
         AI_DEBUG: 'I',                      //Muestra u oculta el estado de IA sobre cada entidad
         SWAP_TARGET: 'P'                    //Reinicia alternando entre StubTarget y el Player real
     },
-    SPAWN_SLOT: { DUMMY_ENEMY: 0, TIGER: 1, CHIRP: 2 },   //Qué crea cada hueco
+    SPAWN_SLOT: { DUMMY_ENEMY: 0, TIGER: 1, CHIRP: 2, IGGY: 3 },   //Qué crea cada hueco
     AI_DEBUG_TEXT_SIZE: 8,
     AI_DEBUG_OFFSET_Y: 20,                  //Distancia del texto de depuración sobre el centro del enemigo
-    TERRAIN_PROBE_SIZE: 1,                  //Lado del rectángulo con el que el TerrainQuery consulta un punto
+    TERRAIN_PROBE_SIZE: 0,                  //Lado del rectángulo con el que el TerrainQuery consulta un punto (con 1 sobraba 1 px arriba y a la izquierda)
     STUN_TEST_MS: 1000,
     DAMAGE_TEST: 1,
     ENEMY_SPAWN_OFFSET_X: 48,               //Los enemigos aparecen a esta distancia horizontal del objetivo...
@@ -262,6 +274,55 @@ export const TIGER =
         STEP_Y: 8               //Paso de los barridos verticales (no mayor que el grosor mínimo de una plataforma)
     },
     BODY: { WIDTH: 16, HEIGHT: 22, OFFSET_X: 8, OFFSET_Y: 10 }
+};
+
+/**
+ * Superficies a las que se puede pegar un enemigo. X, Y: dirección desde el enemigo hacia la superficie.
+ * ANGLE: giro del sprite, en grados, para que apoye los pies en ella.
+ * WALL_LEFT es una pared que queda a su izquierda; WALL_RIGHT, a su derecha.
+ */
+export const SURFACE =
+{
+    FLOOR: { X: 0, Y: 1, ANGLE: 0 },
+    WALL_LEFT: { X: -1, Y: 0, ANGLE: 90 },
+    CEILING: { X: 0, Y: -1, ANGLE: 180 },
+    WALL_RIGHT: { X: 1, Y: 0, ANGLE: -90 }
+};
+
+/**
+ * Modos de la FSM interna de Iggy (solo mientras su aiState es ACTIVE).
+ */
+export const IGGY_MODE =
+{
+    CRAWL: 'crawl',     //Pegado a una superficie
+    CROSS: 'cross',     //Cruzando por el fondo, en vertical, hacia otra superficie
+    FALL: 'fall'        //En el aire, con gravedad
+};
+
+/**
+ * Iggy: recorre el contorno del terreno sin perseguir a nadie y cruza en vertical por el fondo a plataformas cercanas (DEV_LOG #039, #042 y #043).
+ * Distancias en px, velocidades en px/s, tiempos en ms.
+ */
+export const IGGY =
+{
+    SPEED: 40,
+    HEALTH: 1,                  //Provisional, como el Tiger
+    DECISION_MS: 3000,          //Cada cuánto decide si cambia de sentido o se despega de la superficie
+    TURN_CHANCE: 0.2,           //Probabilidad de cambiar de sentido en cada decisión
+    CROSS:
+    {
+        MAX_DISTANCE: 96,       //Solo cruza por el fondo si llega a otra superficie en esta distancia (6 tiles)
+        EDGE_CHANCE: 0.5,       //Probabilidad de seguir recto por el fondo al acabarse el lateral de una plataforma
+        LEAVE_CHANCE: 0.25      //Probabilidad de despegarse de un suelo o un techo en cada decisión (única salida si no tienen bordes)
+    },
+    PROBE:
+    {
+        MAX_STEP: 1,            //Avanza en pasos de esto como máximo, para no saltarse esquinas con pocos FPS
+        SPACING: 4,             //Separación máxima entre sondas (menor que el grosor mínimo de una plataforma)
+        SKIN: 0.5               //Distancia de las sondas al borde del body
+    },
+    ORIGIN: { X: 0.5, Y: 0.25 },                    //Eje de giro del sprite: tiene que coincidir con el centro del body
+    BODY: { SIZE: 10, OFFSET_X: 3, OFFSET_Y: -1 }   //Cuadrado, porque los bodies de Arcade no rotan. El dibujo mide 14x8
 };
 
 /**
