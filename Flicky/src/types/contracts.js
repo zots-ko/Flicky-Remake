@@ -35,6 +35,8 @@
  * Consulta del terreno sólido del nivel. La escena la crea y la inyecta con `setTerrain()`,
  * así la entidad no necesita saber si el nivel usa cuerpos estáticos o un tilemap.
  * Tiene que coincidir al píxel con la colisión real: Iggy se alinea con lo que devuelve.
+ * Un objeto por nivel, compartido por todos los enemigos: el Tiger lo lee entero una vez para calcular sus rutas.
+ * Si el terreno cambia durante la partida, hay que inyectar un objeto nuevo.
  * Sandbox la implementa con `physics.overlapRect`; un nivel con tilemap, con `layer.getTileAtWorldXY(x, y)?.collides`.
  * @typedef {object} TerrainQuery
  * @property {(x: number, y: number) => boolean} isSolidAt - true si el punto (en coordenadas de mundo) es sólido.
@@ -45,6 +47,24 @@
  * La escena usa `collidesWithTerrain()` como processCallback del collider con el terreno; lo que no lo cumple choca siempre.
  * @typedef {object} TerrainCollider
  * @property {() => boolean} collidesWithTerrain
+ */
+
+/**
+ * Punto de aparición de un enemigo. El nivel los saca de los objetos punto de tipo `EnemySpawn` de Tiled
+ * (posición y propiedades con estos mismos nombres) y se los pasa a EnemySpawner.
+ * @typedef {object} SpawnPoint
+ * @property {number} x - Centro del enemigo en horizontal.
+ * @property {number} y - Altura del suelo en el que se apoya, como en los objetos `Door`.
+ * @property {string} enemyType - Tipo registrado en EnemyFactory (ENEMY_TYPE).
+ * @property {number} [direction] - Dirección inicial: DIRECTION.LEFT o DIRECTION.RIGHT.
+ * @property {number} [firstDelayMs] - Tiempo desde `start()` hasta el primer aviso. Por defecto, SPAWNER.FIRST_DELAY_MS.
+ */
+
+/**
+ * Algo que muestra el estado de un punto de aparición. SpawnGate lo cumple.
+ * @typedef {object} SpawnIndicator
+ * @property {(state: string) => void} showState - Recibe uno de SPAWN_STATE.
+ * @property {() => void} destroy
  */
 
 /**

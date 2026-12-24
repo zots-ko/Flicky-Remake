@@ -36,6 +36,18 @@ export const EVENTS =
     ENEMY_DIED: 'enemy:died',
 
     /**
+     * Ha aparecido un enemigo en su punto. Lo emite EnemySpawner después de entregárselo a la escena,
+     * así que el enemigo ya tiene su grupo, su objetivo y su terreno.
+     * Emisor: `scene.events` (inyectado en EnemySpawner).
+     * OJO: quitad el listener en `this.events.once(Phaser.Scenes.Events.SHUTDOWN, ...)`.
+     * payload: (enemy: BaseEnemy)
+     *
+     * Ejemplo de emisión:
+     *   this.emitter.emit(EVENTS.ENEMY_SPAWNED, enemy);
+     */
+    ENEMY_SPAWNED: 'enemy:spawned',
+
+    /**
      * Un Chirp se ha unido al final de la fila. Lo emite FollowChain.add.
      * Emisor: `scene.events` (inyectado en FollowChain).
      * OJO: quitad el listener en `this.events.once(Phaser.Scenes.Events.SHUTDOWN, ...)`.
