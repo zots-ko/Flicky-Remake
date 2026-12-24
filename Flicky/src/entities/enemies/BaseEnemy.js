@@ -113,6 +113,21 @@ export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
     }
 
     /**
+     * Lo coloca de pie en un punto, sea cual sea el tamaño de su sprite y de su body.
+     * Pensado para recién creados: el body se lee antes del primer paso de física, así que hay que actualizarlo a mano.
+     * @param {number} _x - Centro del body en horizontal.
+     * @param {number} _feetY - Altura del suelo en el que se apoya.
+     * @returns {this}
+     */
+    standAt(_x, _feetY)
+    {
+        this.body.updateFromGameObject();
+        this.setPosition(this.x + _x - this.body.center.x, this.y + _feetY - this.body.bottom);
+        this.body.updateFromGameObject();
+        return this;
+    }
+
+    /**
      * Aturde al enemigo: se para, cambia de aspecto y vuelve a ACTIVE pasado el tiempo.
      * Si ya estaba aturdido, el tiempo vuelve a empezar. Muerto, no hace nada.
      * @param {number} _ms - Duración del aturdimiento en milisegundos.
@@ -255,7 +270,6 @@ export class BaseEnemy extends Phaser.Physics.Arcade.Sprite
     /**
      * Guarda la dirección y gira el sprite (el arte mira a la derecha).
      * @param {number} _dir - DIRECTION.LEFT o DIRECTION.RIGHT.
-     * @protected
      */
     flipToDirection(_dir)
     {

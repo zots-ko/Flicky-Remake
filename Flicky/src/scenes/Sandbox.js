@@ -5,7 +5,10 @@ import { Player } from '../entities/player.js';
 import { Chirp } from '../entities/Chirp.js';
 import { FollowChain } from '../entities/FollowChain.js';
 import { DummyEnemy } from '../entities/enemies/DummyEnemy.js';
+import { EnemyFactory } from '../entities/enemies/EnemyFactory.js';
+import { EnemySpawner } from '../entities/enemies/EnemySpawner.js';
 import { Iggy } from '../entities/enemies/Iggy.js';
+import { SpawnGate } from '../entities/enemies/SpawnGate.js';
 import { Tiger } from '../entities/enemies/Tiger.js';
 import { AiDebugOverlay } from '../ui/AiDebugOverlay.js';
 import { SandboxStage } from './SandboxStage.js';
@@ -20,12 +23,12 @@ import { SandboxStage } from './SandboxStage.js';
  * Solo se registra si DEBUG.SANDBOX es true. Se abre con `?scene=Sandbox` en la URL (ver main.js).
  *
  * Contiene el escenario (SandboxStage), un objetivo (StubTarget o el Player real), un grupo `hazards`
- * con los enemigos, un grupo `chirps` y su fila (FollowChain). La escena registra
+ * con los enemigos, un EnemySpawner, un grupo `chirps` y su fila (FollowChain). La escena registra
  * colisiones y solapes, inyecta dependencias y emite EVENTS.PLAYER_HIT, como hará cualquier nivel.
  *
  * Teclas: flechas/SPACE mueven al objetivo, 1 crea un DummyEnemy, 2 un Tiger, 3 un Chirp, 4 un Iggy,
- * X aturde y D daña a todos los enemigos, I muestra el estado de IA, P alterna StubTarget/Player,
- * R reinicia y ESC vuelve a la pantalla de título.
+ * S arranca o para el spawner, X aturde y D daña a todos los enemigos, I muestra el estado de IA,
+ * P alterna StubTarget/Player, R reinicia y ESC vuelve a la pantalla de título.
  */
 export class Sandbox extends Phaser.Scene
 {
@@ -51,7 +54,8 @@ export class Sandbox extends Phaser.Scene
             { key: ASSET_KEYS.TIGER, sheet: SPRITESHEETS.TIGER },
             { key: ASSET_KEYS.IGGY, sheet: SPRITESHEETS.IGGY, path: ASSET_PATHS.GAME_SPRITESHEETS },
             { key: ASSET_KEYS.CHIRP, sheet: SPRITESHEETS.CHIRP },
-            { key: ASSET_KEYS.EXIT, sheet: SPRITESHEETS.EXIT }
+            { key: ASSET_KEYS.EXIT, sheet: SPRITESHEETS.EXIT },
+            { key: ASSET_KEYS.SPAWN_GATE, sheet: SPRITESHEETS.SPAWN_GATE, path: ASSET_PATHS.GAME_SPRITESHEETS }
         ];
         sheets.forEach(({ key, sheet, path = ASSET_PATHS.SPRITESHEETS }) =>
         {
@@ -77,6 +81,7 @@ export class Sandbox extends Phaser.Scene
         this.hazards = this.physics.add.group({collideWorldBounds: true});
         this.chirps = this.physics.add.group({collideWorldBounds: true});
         this.chain = new FollowChain(this.target, this.events);
+        this.spawner = this.createSpawner();
         this.aiDebug = new AiDebugOverlay(this,
             {font: ASSET_KEYS.UI_FONT, size: SANDBOX.AI_DEBUG_TEXT_SIZE, offsetY: SANDBOX.AI_DEBUG_OFFSET_Y},
             //Enemigos: su modo interno (p. ej. patrol/chase) si están ACTIVE; si no, y en los Chirps, su aiState
@@ -96,11 +101,13 @@ export class Sandbox extends Phaser.Scene
     update(_time, _delta)
     {
         this.chain.update(_delta);
+        this.spawner.update(_delta);
         this.aiDebug.update([...this.hazards.getChildren(), ...this.chirps.getChildren()]);
+        this.updateHelpText();
     }
 
     /**
-     * Registra las animaciones de los enemigos. El AnimationManager es global,
+     * Registra las animaciones de los enemigos y de las puertas. El AnimationManager es global,
      * así que cada clave se crea una sola vez aunque la escena se reinicie.
      */
     registerAnimations()
@@ -109,7 +116,8 @@ export class Sandbox extends Phaser.Scene
         [
             { key: ANIM_KEYS.SLIME_RUN, texture: ASSET_KEYS.SLIME, frames: ANIMS.SLIME_RUN },
             { key: ANIM_KEYS.TIGER_RUN, texture: ASSET_KEYS.TIGER, frames: ANIMS.TIGER_RUN },
-            { key: ANIM_KEYS.IGGY_CRAWL, texture: ASSET_KEYS.IGGY, frames: ANIMS.IGGY_CRAWL }
+            { key: ANIM_KEYS.IGGY_CRAWL, texture: ASSET_KEYS.IGGY, frames: ANIMS.IGGY_CRAWL },
+            { key: ANIM_KEYS.SPAWN_GATE_WARNING, texture: ASSET_KEYS.SPAWN_GATE, frames: ANIMS.SPAWN_GATE_WARNING }
         ];
         sheetAnims
             .filter((_anim) => !this.anims.exists(_anim.key))
@@ -143,6 +151,24 @@ export class Sandbox extends Phaser.Scene
             jump: this.input.keyboard.addKey(SANDBOX.KEYS.JUMP)
         };
         this.target = new StubTarget(this, SANDBOX.TARGET_SPAWN.x, SANDBOX.TARGET_SPAWN.y, controls);
+    }
+
+    /**
+     * Crea el spawner con los puntos de SANDBOX.ENEMY_SPAWNS. Empieza parado: lo arranca la tecla S.
+     * En un nivel real los puntos saldrán de los objetos EnemySpawn de Tiled.
+     * @returns {EnemySpawner}
+     */
+    createSpawner()
+    {
+        return new EnemySpawner(
+        {
+            points: SANDBOX.ENEMY_SPAWNS,
+            factory: new EnemyFactory(this),
+            emitter: this.events,
+            target: this.target,
+            onSpawn: (_enemy) => this.addEnemy(_enemy),
+            createGate: (_point) => new SpawnGate(this, _point.x, _point.y).setDepth(SANDBOX.GATE_DEPTH)
+        });
     }
 
     /**
@@ -207,8 +233,6 @@ export class Sandbox extends Phaser.Scene
         [
             [EVENTS.PLAYER_HIT, this.onPlayerHit],
             [EVENTS.ENEMY_DIED, this.onEnemyDied],
-            [EVENTS.CHIRP_JOINED, this.updateHelpText],
-            [EVENTS.CHIRPS_SCATTERED, this.updateHelpText],
             [EVENTS.CHIRPS_DELIVERED, this.onChirpsDelivered]
         ];
         listeners.forEach(([_event, _handler]) => this.events.on(_event, _handler, this));
@@ -245,6 +269,20 @@ export class Sandbox extends Phaser.Scene
         keyboard.on('keydown-' + SANDBOX.KEYS.STUN, () => this.stunAll(SANDBOX.STUN_TEST_MS));
         keyboard.on('keydown-' + SANDBOX.KEYS.DAMAGE, () => this.damageAll(SANDBOX.DAMAGE_TEST));
         keyboard.on('keydown-' + SANDBOX.KEYS.AI_DEBUG, () => this.aiDebug.toggle());
+        keyboard.on('keydown-' + SANDBOX.KEYS.SPAWNER, () => this.toggleSpawner());
+    }
+
+    /** Arranca el spawner, o lo para si está en marcha. */
+    toggleSpawner()
+    {
+        if (this.spawner.isRunning)
+        {
+            this.spawner.stop();
+        }
+        else
+        {
+            this.spawner.start();
+        }
     }
 
     /**
@@ -363,7 +401,6 @@ export class Sandbox extends Phaser.Scene
     onEnemyDied(_enemy)
     {
         this.enemiesDefeated++;
-        this.updateHelpText();
     }
 
     /**
@@ -373,7 +410,6 @@ export class Sandbox extends Phaser.Scene
     onChirpsDelivered(_count)
     {
         this.chirpsDelivered += _count;
-        this.updateHelpText();
     }
 
     createHelpText()
@@ -385,14 +421,16 @@ export class Sandbox extends Phaser.Scene
             '',
             SANDBOX.HELP_TEXT_SIZE
         );
-        this.updateHelpText();
     }
 
+    /** Se llama en cada frame; el texto solo se vuelve a dibujar si ha cambiado. */
     updateHelpText()
     {
         this.helpText.setText(
             '1 dummy 2 tiger 3 chirp 4 iggy R reset\n'
             + 'X stun D dmg I ai P swap ESC title\n'
+            + 'S spawner ' + (this.spawner.isRunning ? 'ON' : 'OFF')
+            + '  ALIVE ' + this.spawner.aliveCount + '\n'
             + (this.useRealPlayer ? 'PLAYER' : 'STUB')
             + '  KO ' + this.enemiesDefeated
             + '  LINE ' + this.chain.count

@@ -78,11 +78,12 @@ export const ASSET_KEYS =
     IGGY: 'iggy',
     CHIRP: 'chirp',
     EXIT: 'exit',
+    SPAWN_GATE: 'spawnGate',
     SANDBOX_PLATFORM: 'sandboxPlatform'     //Textura generada en Sandbox, no se carga de disco
 };
 
 /**
- * Ficheros y tamaño de frame de cada spritesheet. Son de protoArt, salvo IGGY (GAME_SPRITESHEETS).
+ * Ficheros y tamaño de frame de cada spritesheet. Son de protoArt, salvo IGGY y SPAWN_GATE (GAME_SPRITESHEETS).
  * SPACING (opcional): píxeles de separación entre frames.
  */
 export const SPRITESHEETS =
@@ -92,7 +93,8 @@ export const SPRITESHEETS =
     TIGER: { FILE: 'jumper.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32 },   //Arte provisional
     IGGY: { FILE: 'iggy.png', FRAME_WIDTH: 16, FRAME_HEIGHT: 16, SPACING: 1 },  //La hoja no es regular: solo sirven los frames 4-7
     CHIRP: { FILE: 'enemigos-objetos.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 32, FRAME: 3 },  //Arte provisional: el bichito azul
-    EXIT: { FILE: 'entry.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 40, FRAME: 0 }               //Arte provisional de la zona de salida
+    EXIT: { FILE: 'entry.png', FRAME_WIDTH: 32, FRAME_HEIGHT: 40, FRAME: 0 },              //Arte provisional de la zona de salida
+    SPAWN_GATE: { FILE: 'cat_spawner.png', FRAME_WIDTH: 16, FRAME_HEIGHT: 16, FRAME: 0 }    //FRAME: puerta vacía
 };
 
 /**
@@ -102,7 +104,8 @@ export const ANIM_KEYS =
 {
     SLIME_RUN: 'slimeRun',
     TIGER_RUN: 'tigerRun',
-    IGGY_CRAWL: 'iggyCrawl'
+    IGGY_CRAWL: 'iggyCrawl',
+    SPAWN_GATE_WARNING: 'spawnGateWarning'
 };
 
 /**
@@ -113,7 +116,8 @@ export const ANIMS =
 {
     SLIME_RUN: { START: 0, END: 3, FRAME_RATE: 10, REPEAT: -1 },
     TIGER_RUN: { START: 0, END: 3, FRAME_RATE: 8, REPEAT: -1 },
-    IGGY_CRAWL: { START: 4, END: 7, FRAME_RATE: 8, REPEAT: -1 }
+    IGGY_CRAWL: { START: 4, END: 7, FRAME_RATE: 8, REPEAT: -1 },
+    SPAWN_GATE_WARNING: { START: 1, END: 6, FRAME_RATE: 6, REPEAT: -1 }     //Una vuelta dura SPAWNER.WARNING_MS
 };
 
 export const FONTS =
@@ -134,8 +138,27 @@ export const MENU =
 };
 
 /**
+ * Dirección horizontal: multiplica la velocidad y decide el flipX.
+ */
+export const DIRECTION =
+{
+    LEFT: -1,
+    RIGHT: 1
+};
+
+/**
+ * Tipos de enemigo que conoce EnemyFactory. Son los valores de la propiedad `enemyType` de los objetos EnemySpawn de Tiled.
+ */
+export const ENEMY_TYPE =
+{
+    TIGER: 'tiger',
+    IGGY: 'iggy'
+};
+
+/**
  * Escena de pruebas Sandbox (solo depuración).
  * PLATFORMS: rectángulos {x, y, w, h} con origen en la esquina superior izquierda.
+ * ENEMY_SPAWNS: puntos de aparición (contrato SpawnPoint en types/contracts.js).
  */
 export const SANDBOX =
 {
@@ -163,6 +186,14 @@ export const SANDBOX =
         { x: 96,  y: 193 },         //Suelo
         { x: 240, y: 193 }          //Suelo
     ],
+    ENEMY_SPAWNS:
+    [
+        { x: 48,  y: 160, enemyType: ENEMY_TYPE.TIGER },                                                    //Plataforma izquierda
+        { x: 272, y: 160, enemyType: ENEMY_TYPE.TIGER, direction: DIRECTION.LEFT, firstDelayMs: 3000 },     //Plataforma derecha
+        { x: 160, y: 112, enemyType: ENEMY_TYPE.IGGY },                                                     //Plataforma central
+        { x: 20,  y: 112, enemyType: ENEMY_TYPE.IGGY, direction: DIRECTION.LEFT, firstDelayMs: 2000 }       //Repisa izquierda
+    ],
+    GATE_DEPTH: -1,                 //Las puertas, detrás del objetivo y de los enemigos
     HIT_TINT: 0xff0000,
     HIT_TINT_MS: 150,
     HELP_TEXT_SIZE: 8,
@@ -176,7 +207,8 @@ export const SANDBOX =
         STUN: 'X',                          //Aturde a todos los enemigos
         DAMAGE: 'D',                        //Quita vida a todos los enemigos
         AI_DEBUG: 'I',                      //Muestra u oculta el estado de IA sobre cada entidad
-        SWAP_TARGET: 'P'                    //Reinicia alternando entre StubTarget y el Player real
+        SWAP_TARGET: 'P',                   //Reinicia alternando entre StubTarget y el Player real
+        SPAWNER: 'S'                        //Arranca o para el EnemySpawner
     },
     SPAWN_SLOT: { DUMMY_ENEMY: 0, TIGER: 1, CHIRP: 2, IGGY: 3 },   //Qué crea cada hueco
     AI_DEBUG_TEXT_SIZE: 8,
@@ -196,15 +228,6 @@ export const STUB_TARGET =
     SPEED: 90,
     JUMP_FORCE: 330,
     BODY: { WIDTH: 14, HEIGHT: 24, OFFSET_X: 9, OFFSET_Y: 8 }
-};
-
-/**
- * Dirección horizontal: multiplica la velocidad y decide el flipX.
- */
-export const DIRECTION =
-{
-    LEFT: -1,
-    RIGHT: 1
 };
 
 /**
@@ -229,6 +252,28 @@ export const ENEMY =
 };
 
 /**
+ * Estados de un punto de aparición de EnemySpawner.
+ */
+export const SPAWN_STATE =
+{
+    WAITING: 'waiting',     //Vacío: espera su tiempo, a que haya cupo y a que el jugador esté lejos
+    WARNING: 'warning',     //Avisa de que va a aparecer un enemigo
+    OCCUPIED: 'occupied'    //Su enemigo sigue existiendo, aunque esté aturdido
+};
+
+/**
+ * Aparición y reaparición de enemigos (EnemySpawner, DEV_LOG #046). Distancias en px, tiempos en ms.
+ */
+export const SPAWNER =
+{
+    FIRST_DELAY_MS: 1000,   //Desde start() hasta el primer aviso, si el punto no indica firstDelayMs
+    RESPAWN_MS: 5000,       //Desde que desaparece el enemigo hasta el siguiente aviso de su punto
+    WARNING_MS: 1000,       //Duración mínima del aviso
+    SAFE_DISTANCE: 48,      //No aparece nadie con el jugador más cerca que esto (3 tiles)
+    MAX_ALIVE: 4            //Enemigos del spawner a la vez, contando los avisos. Provisional
+};
+
+/**
  * Enemigo mínimo de pruebas (solo Sandbox): patrulla y se gira al chocar.
  */
 export const DUMMY_ENEMY =
@@ -248,7 +293,7 @@ export const TIGER_MODE =
 };
 
 /**
- * Tiger: patrulla y persigue al objetivo cambiando de plataforma (DEV_LOG #021).
+ * Tiger: patrulla y persigue al objetivo de plataforma en plataforma (DEV_LOG #021 y #048).
  * Distancias en px, velocidades en px/s, tiempos en ms. Los niveles del Sandbox están separados 48 px.
  */
 export const TIGER =
@@ -261,17 +306,15 @@ export const TIGER =
     LOSE_X: 160,                //Vuelve a PATROL si el objetivo se aleja más que esto (histéresis)
     LOSE_Y: 104,
     JUMP_FORCE: 240,            //≈64 px de altura: sube un nivel, nunca dos
-    JUMP_MARGIN: 8,             //Se resta a la altura de salto al buscar repisas (la columna libre se mira entera)
-    SAME_LEVEL_Y: 16,           //Diferencia vertical por debajo de la cual se considera la misma altura
     CHASE_DEADZONE_X: 8,        //Si el objetivo está así de cerca en horizontal, no cambia de dirección
     DECISION_MS: 400,           //Cada cuánto reevalúa (retraso de reacción)
     MISTAKE_CHANCE: 0.15,       //Probabilidad de ignorar una decisión
-    PROBE:
+    ROUTE:                      //Búsqueda de rutas entre plataformas (RoutePlanner)
     {
-        LEDGE_AHEAD_X: 20,      //Repisa: distancia delante del borde delantero del body (así le da tiempo a subir antes de llegar)
-        CLEARANCE_AHEAD_X: 12,  //Columna que tiene que estar libre durante el salto, delante del borde delantero
-        LEDGE_MIN_Y: 16,        //Repisa: altura mínima sobre los pies
-        STEP_Y: 8               //Paso de los barridos verticales (no mayor que el grosor mínimo de una plataforma)
+        CELL: 8,                //Celda con la que lee el terreno (no mayor que el grosor mínimo de una plataforma)
+        LAUNCH_STEP: 2,         //Separación entre los puntos de salto que prueba
+        LAUNCH_TOLERANCE: 1,    //Salta cuando está así de cerca del punto de salto
+        FPS: 60                 //Pasos de física por segundo con los que simula los saltos: los de Arcade por defecto
     },
     BODY: { WIDTH: 16, HEIGHT: 22, OFFSET_X: 8, OFFSET_Y: 10 }
 };
